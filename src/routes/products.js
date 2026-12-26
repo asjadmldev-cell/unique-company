@@ -1,4 +1,5 @@
 import express from 'express';
+import {validateLocation,locationError} from '../warehouse-service.js';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import { q, tx, pool } from '../db.js';
@@ -377,7 +378,9 @@ router.post('/', authRequired, requirePerm('products.manage'), async (req, res, 
     if (dupBarcode.rows[0]) return res.status(409).json({ error: `Barcode ${b.barcode} already exists (${dupBarcode.rows[0].name})` });
 
     const openingQty = num(b.opening_stock);
+    if(!Number.isFinite(openingQty)||openingQty<0)throw locationError('Opening stock must be zero or more');
     const id = await tx(async (client) => {
+      await validateLocation(client,b.rack_id,b.shelf_id);
       const r = await client.query(`INSERT INTO products
         (name, sku, barcode, category_id, subcategory, brand_id, description, image_url, mrp, purchase_price, selling_price, wholesale_price,
          discount_percent, gst_percent, hsn_code, unit, opening_stock, current_stock, min_stock, supplier_id, rack_id, shelf_id, status)

@@ -16,6 +16,7 @@ import { startCelebrationScheduler } from './whatsapp.js';
 import {adminAppAccess} from './mobile-access.js';
 import {authRequired,requireAdmin} from './auth.js';
 import {serveProductImage} from './product-images.js';
+import warehouseRoutes from './routes/warehouses.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -28,6 +29,7 @@ app.use(cookieParser());
 const apiRoutes = express.Router();
 apiRoutes.use('/auth', authRoutes);
 apiRoutes.use('/products', productRoutes);
+apiRoutes.use('/warehouses',warehouseRoutes);
 apiRoutes.use('/masters', mastersRouter);
 apiRoutes.use('/', inventoryRoutes);
 apiRoutes.use('/purchases', purchaseRoutes);

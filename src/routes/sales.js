@@ -1,4 +1,5 @@
 import express from 'express';
+import {locationId} from '../warehouse-service.js';
 import { q, tx } from '../db.js';
 import { authRequired, requirePerm, audit } from '../auth.js';
 import { num, money, todayISO, nextDocNo, stockMove, deductStockFromLocations, accountEntry } from '../helpers.js';
@@ -111,6 +112,8 @@ router.post('/invoices', authRequired, requirePerm('pos.billing'), async (req, r
       if(payment.method==='upi'&&!payment.transaction_id)throw bad('Enter the UPI transaction ID after verifying payment');
     }
     const result = await tx(async (client) => {
+      const warehouseId=locationId(b.warehouse_id);
+      if(warehouseId&&!(await client.query('SELECT id FROM warehouses WHERE id=$1 AND is_active',[warehouseId])).rowCount)throw bad('Choose an active dispatch godown');
       for(const payment of pays){if(payment.bank_account_id && !(await client.query('SELECT 1 FROM bank_accounts WHERE id=$1 AND is_active',[payment.bank_account_id])).rowCount)throw bad('Choose a valid bank account');}
 
       if(b.customer){
@@ -155,7 +158,7 @@ router.post('/invoices', authRequired, requirePerm('pos.billing'), async (req, r
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
           [inv.id, l.product.id, l.product.name, l.product.sku, l.qty, l.price, money(num(l.product.avg_cost)), l.disc, l.gst, l.tax, l.total, l.product.image_url||'',l.product.description||'']);
         // 1) pull qty out of rack/shelf locations
-        const moved = await deductStockFromLocations(client, l.product.id, l.qty, req.user.id, 'sale', inv.id);
+        const moved = await deductStockFromLocations(client, l.product.id, l.qty, req.user.id, 'sale', inv.id,warehouseId);
         // 2) decrement product total stock and write ledger rows (one per location touched)
         const cur = (await client.query('SELECT current_stock, min_stock, name FROM products WHERE id=$1 FOR UPDATE', [l.product.id])).rows[0];
         const prev = num(cur.current_stock);
@@ -180,6 +183,7 @@ router.post('/invoices', authRequired, requirePerm('pos.billing'), async (req, r
         }
       }
 
+      if(warehouseId)await client.query('UPDATE sales_invoices SET warehouse_id=$1 WHERE id=$2',[warehouseId,inv.id]);
       // Payments + cash/bank movement
       for (const p of pays) {
         const amt = money(p.amount);

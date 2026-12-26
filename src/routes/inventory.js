@@ -2,6 +2,7 @@ import express from 'express';
 import { q, tx } from '../db.js';
 import { authRequired, requirePerm, audit } from '../auth.js';
 import { num, money, stockMove, locationAdjust, notify } from '../helpers.js';
+import {validateLocation,locationId,locationError} from '../warehouse-service.js';
 
 const router = express.Router();
 
@@ -20,9 +21,10 @@ router.get('/racks', authRequired, async (req, res, next) => {
 
 router.post('/racks', authRequired, requirePerm('racks.manage'), async (req, res, next) => {
   try {
-    const { code, name, description, capacity } = req.body || {};
+    const { code, name, description, capacity,warehouse_id } = req.body || {};
     if (!code) return res.status(400).json({ error: 'Rack code is required (e.g. R-01)' });
-    const r = await q(`INSERT INTO racks (code, name, description, capacity) VALUES (upper(trim($1)),$2,$3,$4) RETURNING *`, [code, name || null, description || null, capacity || null]);
+    if(warehouse_id&&!(await q('SELECT id FROM warehouses WHERE id=$1 AND is_active',[locationId(warehouse_id)])).rowCount)throw locationError('Choose an active godown');
+    const r = await q(`INSERT INTO racks (code, name, description, capacity,warehouse_id) VALUES (upper(trim($1)),$2,$3,$4,$5) RETURNING *`, [code, name || null, description || null, capacity || null,locationId(warehouse_id)]);
     await audit(req, 'create_rack', 'rack', r.rows[0].id, { code });
     res.json(r.rows[0]);
   } catch (e) { next(e); }
@@ -39,6 +41,9 @@ router.put('/racks/:id', authRequired, requirePerm('racks.manage'), async (req, 
 
 router.delete('/racks/:id', authRequired, requirePerm('racks.manage'), async (req, res, next) => {
   try {
+    const rack=(await q('SELECT is_general FROM racks WHERE id=$1',[req.params.id])).rows[0];
+    if(rack?.is_general)throw locationError('A godown general area cannot be removed');
+    if((await q('SELECT 1 FROM stock_locations WHERE rack_id=$1 AND qty<>0 LIMIT 1',[req.params.id])).rowCount)throw locationError('Transfer this rack’s stock before removing it');
     await q('UPDATE racks SET deleted_at=now() WHERE id=$1', [req.params.id]);
     res.json({ ok: true });
   } catch (e) { next(e); }
@@ -155,6 +160,7 @@ router.post('/inventory/adjust', authRequired, requirePerm('inventory.manage'), 
   try {
     const { product_id, qty, type = 'adjustment', rack_id, shelf_id, remarks } = req.body || {};
     const delta = num(qty);
+    if(!Number.isFinite(delta))throw locationError('Enter a valid quantity');
     if (!product_id || !delta) return res.status(400).json({ error: 'Product and non-zero quantity required' });
     if (!['adjustment', 'damage', 'loss', 'audit'].includes(type)) return res.status(400).json({ error: 'Invalid adjustment type' });
     await tx(async (client) => {
@@ -174,15 +180,18 @@ router.post('/inventory/transfer', authRequired, requirePerm('inventory.manage')
   try {
     const { product_id, from_rack_id, from_shelf_id, to_rack_id, to_shelf_id, qty, remarks } = req.body || {};
     const amount = num(qty);
+    if(!Number.isFinite(amount))throw locationError('Enter a valid quantity');
     if (!product_id || amount <= 0) return res.status(400).json({ error: 'Product and positive quantity required' });
-    if ((from_rack_id || 0) === (to_rack_id || 0) && (from_shelf_id || 0) === (to_shelf_id || 0)) return res.status(400).json({ error: 'Source and destination must be different' });
+    if (locationId(from_rack_id) === locationId(to_rack_id) && locationId(from_shelf_id) === locationId(to_shelf_id)) return res.status(400).json({ error: 'Source and destination must be different' });
     await tx(async (client) => {
+      if(!(await client.query('SELECT id FROM products WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[product_id])).rowCount)throw locationError('Product not found');
+      await validateLocation(client,from_rack_id,from_shelf_id);await validateLocation(client,to_rack_id,to_shelf_id);
       const src = (await client.query(
         `SELECT id, qty FROM stock_locations WHERE product_id=$1 AND COALESCE(rack_id,0)=COALESCE($2,0) AND COALESCE(shelf_id,0)=COALESCE($3,0) FOR UPDATE`,
         [product_id, from_rack_id || null, from_shelf_id || null])).rows[0];
       if (!src || num(src.qty) < amount) {
         const avail = src ? num(src.qty) : 0;
-        throw new Error(`Insufficient stock at source location (available ${avail})`);
+        throw locationError(`Insufficient stock at source location (available ${avail})`);
       }
       const p = (await client.query('SELECT current_stock FROM products WHERE id=$1', [product_id])).rows[0];
       await client.query('UPDATE stock_locations SET qty=qty-$1, updated_at=now() WHERE id=$2', [amount, src.id]);

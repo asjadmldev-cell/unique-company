@@ -1,5 +1,6 @@
 /** Shared business helpers: numbering, settings, alerts, money movement, audit of stock. */
 import { q } from './db.js';
+import {validateLocation,locationError} from './warehouse-service.js';
 
 export const num = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
 export const money = (v) => Math.round(num(v) * 100) / 100;
@@ -49,9 +50,7 @@ export async function stockMove(client, {
     (product_id, txn_type, qty_in, qty_out, prev_stock, new_stock, source, destination, rack_id, shelf_id, ref_type, ref_id, user_id, remarks)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [productId, type, qtyIn, qtyOut, prev, next, source, destination, rackId, shelfId, refType, refId, userId, remarks]);
-  if (rackId || shelfId) {
-    await locationAdjust(client, productId, rackId, shelfId, qtyIn - qtyOut);
-  }
+  await locationAdjust(client, productId, rackId, shelfId, qtyIn - qtyOut);
   if (next <= num(p.min_stock)) {
     notify(next <= 0 ? 'Out of Stock' : 'Low Stock',
       `${p.name} is ${next <= 0 ? 'out of stock' : `low on stock (${next} left, minimum ${p.min_stock})`}`,
@@ -62,22 +61,27 @@ export async function stockMove(client, {
 
 /** Adjust stock_locations row (rack/shelf level). delta may be negative. */
 export async function locationAdjust(client, productId, rackId, shelfId, delta) {
+  await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE',[productId]);
+  ({rackId,shelfId}=await validateLocation(client,rackId,shelfId));
   const r = await client.query(
     `SELECT id, qty FROM stock_locations WHERE product_id=$1 AND COALESCE(rack_id,0)=COALESCE($2,0) AND COALESCE(shelf_id,0)=COALESCE($3,0) FOR UPDATE`,
     [productId, rackId, shelfId]);
   if (r.rows[0]) {
     const qty = money(num(r.rows[0].qty) + num(delta));
+    if(qty<0)throw locationError('Insufficient stock at this location');
     await client.query('UPDATE stock_locations SET qty=$1, updated_at=now() WHERE id=$2', [qty, r.rows[0].id]);
   } else if (num(delta) !== 0) {
+    if(num(delta)<0)throw locationError('Insufficient stock at this location');
     await client.query('INSERT INTO stock_locations (product_id, rack_id, shelf_id, qty) VALUES ($1,$2,$3,$4)',
       [productId, rackId, shelfId, money(delta)]);
   }
 }
 
 /** Deduct from preferred location first, then fall back to any location. */
-export async function deductStockFromLocations(client, productId, qty, userId = null, refType = null, refId = null) {
+export async function deductStockFromLocations(client, productId, qty, userId = null, refType = null, refId = null, warehouseId = null) {
+  await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE',[productId]);
   const locs = await client.query(
-    `SELECT id, rack_id, shelf_id, qty FROM stock_locations WHERE product_id=$1 AND qty > 0 ORDER BY id FOR UPDATE`, [productId]);
+    `SELECT sl.id,sl.rack_id,sl.shelf_id,sl.qty FROM stock_locations sl LEFT JOIN racks r ON r.id=sl.rack_id WHERE sl.product_id=$1 AND sl.qty>0 AND ($2::int IS NULL OR r.warehouse_id=$2) ORDER BY (sl.rack_id IS NULL),sl.id FOR UPDATE OF sl`, [productId,warehouseId]);
   let remaining = num(qty);
   const moved = [];
   for (const l of locs.rows) {
@@ -87,6 +91,7 @@ export async function deductStockFromLocations(client, productId, qty, userId = 
     moved.push({ rackId: l.rack_id, shelfId: l.shelf_id, qty: take });
     remaining -= take;
   }
+  if(remaining>0.001&&warehouseId)throw locationError('Insufficient stock in the selected godown');
   return moved;
 }
 

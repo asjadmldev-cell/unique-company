@@ -25,7 +25,7 @@ The production site is https://unique-company.vercel.app. Vercel runs the Expres
 3. For a new, empty store, apply the schema and seed with an explicitly configured `ADMIN_EMAIL` and `ADMIN_PASSWORD`. For an existing store, back up its database and restore that snapshot into an empty target instead; this preserves users, prices, stock, customers and invoices.
 4. Redeploy after changing environment variables. Verify an admin login, `/api/auth/me`, the dashboard and the product list. `/api/health` checks the web process, not database readiness.
 
-The production database is separate from this workspace's local database and the APK's offline database. New transactions do not automatically synchronize between them. Vercel's request-based functions also do not provide the persistent background scheduler described below. Uploaded product photos are stored in PostgreSQL. Receipt PDFs use a bundled serverless Chromium runtime on Vercel.
+The production database is separate from this workspace's development database and the old 1.0.0 APK's offline database. The connected 1.2.0 APK uses the production website directly; its transactions are shared with the website. Vercel's request-based functions also do not provide the persistent background scheduler described below. Uploaded product photos are stored in PostgreSQL. Receipt PDFs use a bundled serverless Chromium runtime on Vercel.
 
 ### This workspace’s local instance
 
@@ -88,17 +88,17 @@ POS selling prices are before GST. Cash sales record the exact bill total receiv
 
 ### Unique Kids Zone Android app
 
-The signed release is `artifacts/Unique-Kids-Zone-v1.1.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
+The signed release is `artifacts/Unique-Kids-Zone-v1.2.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
 
 Billing, customers, products, stock and staff management use the same live API as the website. The app opens the current website UI on launch; use **More → Website & updates → Refresh app** to reload an already open app after a website deployment. Returning to the app refreshes the current view when there is no unfinished bill or open form. Internet is required; it does not create a separate offline store. Uploaded product photos persist in PostgreSQL, including when used in receipt PDFs.
 
 `/api/mobile` enforces administrator access server-side. The native host allows only the configured HTTPS site inside the WebView, opens external links in their corresponding apps, rejects invalid TLS certificates and scopes file downloads to the same site. Android document pickers handle upload/save/share, and Android's print adapter handles **Print receipt**. The serverless Chromium dependency generates the same branded receipt for **Download PDF** on Vercel.
 
-Version 1.1.0 uses the original package ID and signing key so it can upgrade version 1.0.0. The previous offline version's data is not automatically merged into the website. Export its local backup before upgrading if it contains bills you need; keep the original APK and backup until a separate data import is arranged. Updating does not clear WebView storage, but this live release no longer opens that local workspace.
+Version 1.2.0 uses the original package ID and signing key so it can upgrade version 1.0.0. The previous offline version's data is not automatically merged into the website. Export its local backup before upgrading if it contains bills you need; keep the original APK and backup until a separate data import is arranged. Updating does not clear WebView storage, but this live release no longer opens that local workspace.
 
 Build with `npm run android:build`. Set `UKZ_JAVA_HOME` and `ANDROID_SDK_ROOT` on other machines; defaults use this Mac's JDK 17 and Android SDK. Gradle 8.14.3 and Android Gradle Plugin 8.13.0 are pinned. Keep `.local/android-signing/` private and backed up to sign compatible updates. Native printing references: [Android WebView printing](https://developer.android.com/reference/android/webkit/WebView#createPrintDocumentAdapter(java.lang.String)). Server PDF runtime: [Sparticuz Chromium](https://github.com/Sparticuz/chromium).
 
-Validation: release compilation, Android vital lint, signing and package inspection passed. All 35 automated tests passed, including shared website/mobile login, website product changes appearing in the app, mobile invoices appearing on the website, changed passwords, durable image uploads, branded receipt PDFs and admin-only permissions. No Android device was connected for physical installation or printer testing.
+Validation: release compilation, Android vital lint, signing and package inspection passed. All 40 automated tests passed, including shared website/mobile login, website product changes appearing in the app, mobile invoices appearing on the website, changed passwords, durable image uploads, branded receipt PDFs and admin-only permissions. No Android device was connected for physical installation or printer testing.
 
 ```sh
 npm test
@@ -117,3 +117,13 @@ Desktop and mobile Chromium smoke checks were also run against a separate tempor
 ## Remaining work
 
 The backend also has purchasing, suppliers, finance, racks/transfers, report exports, Excel import and backup routes whose full browser workflows are not included. Catalogue photos are matched to the live store; prices, tax and physical stock still require store verification. The current instance is a local development setup; production hosting, automatic external WhatsApp delivery and these additional modules are separate work.
+
+### Godowns and mobile interface (1.2.0)
+
+The live Android screens use a purple header, compact product lists, a colourful More grid and Home/Sales/Products/Bills/More navigation. Tapping product photos opens a zoom viewer. Website and app share product uploads and inventory APIs.
+
+Run `npm run db:init` before deploying this version to an existing database. `src/warehouses.sql` creates godowns, links racks and records the chosen dispatch godown on invoices. Its one-time migration places previously unlocated quantities into Unassigned stock without changing product totals. It aborts if existing location balances exceed product totals. Back up production before applying it. No real godown names or stock allocations are invented.
+
+Godowns include a General area rack; staff with `racks.manage` can add racks and shelves. Product opening stock and stock additions accept a validated rack/shelf. Transfers require `inventory.manage`, lock the product before locations, reject insufficient source quantities and leave total stock unchanged. Billing from a selected godown cannot consume stock from another godown. All-locations billing preserves the existing allocation behaviour. Returns and cancellations go into Unassigned stock for inspection/reallocation.
+
+`test/warehouses-mobile.test.js` covers location validation, permissions, concurrent transfer contention, stock conservation, godown dispatch, mobile photo uploads and mobile-to-website data consistency. Browser layout checks cover every main screen at 320, 390, 430 and 768 px. Generated screenshots and private database backups stay under ignored `.local/`.

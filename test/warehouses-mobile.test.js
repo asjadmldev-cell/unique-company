@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import fs from 'node:fs/promises';
+import pg from 'pg';
+import bcrypt from 'bcryptjs';
+import {chromium} from 'playwright';
+
+test('godown stock conservation, dispatch and shared mobile workflows',{skip:!process.env.TEST_DATABASE_URL},async t=>{
+ const url=new URL(process.env.TEST_DATABASE_URL);assert.match(url.pathname,/_test$/);
+ const setup=new pg.Pool({connectionString:url.toString()}),schema='godowns_'+randomUUID().replaceAll('-','');await setup.query(`CREATE SCHEMA ${schema}`);url.searchParams.set('options',`-c search_path=${schema}`);process.env.DATABASE_URL=url.toString();
+ const {q,pool}=await import('../src/db.js'),{initSchema}=await import('../src/db-init.js'),{default:app}=await import('../src/server.js');let server,browser;
+ t.after(async()=>{await browser?.close();if(server)await new Promise(r=>server.close(r));await pool.end();await setup.query(`DROP SCHEMA ${schema} CASCADE`);await setup.end();});
+ await initSchema();const password=randomUUID();await q("INSERT INTO users(name,email,password_hash,role) VALUES('Neeraj','owner@godowns.test',$1,'admin'),('Team member','staff@godowns.test',$1,'employee')",[await bcrypt.hash(password,4)]);await q("INSERT INTO cash_accounts(name) VALUES('Cash')");
+ server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});const origin=`http://127.0.0.1:${server.address().port}`;let cookie='';
+ async function request(path,method='GET',body,status=200){const r=await fetch(origin+'/api'+path,{method,headers:{cookie,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const d=await r.json();assert.equal(r.status,status,JSON.stringify(d));if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];return d;}
+ await request('/auth/login','POST',{email:'owner@godowns.test',password,portal:'admin'});const ownerCookie=cookie;
+ let a,b,rack,shelf,product;
+ const conserved=async id=>{const d=(await q('SELECT p.current_stock,COALESCE(sum(sl.qty),0) AS located FROM products p LEFT JOIN stock_locations sl ON sl.product_id=p.id WHERE p.id=$1 GROUP BY p.id',[id])).rows[0];assert.equal(Number(d.current_stock),Number(d.located));return Number(d.current_stock);};
+ await t.test('create godowns/racks, validate locations and keep transfers atomic',async()=>{
+  a=await request('/warehouses','POST',{name:'Main store',code:'MAIN',address:'Ground floor'},201);b=await request('/warehouses','POST',{name:'City godown',code:'CITY'},201);
+  await request('/warehouses','POST',{name:'Duplicate',code:'MAIN'},409);
+  rack=await request('/racks','POST',{name:'Toys rack',code:'MAIN-R1',warehouse_id:a.id});shelf=await request(`/racks/${rack.id}/shelves`,'POST',{code:'S-01',name:'Soft toys'});
+  await request('/products','POST',{name:'Invalid location',selling_price:599,opening_stock:10,rack_id:b.general_rack_id,shelf_id:shelf.id},400);
+  product=await request('/products','POST',{name:'Soft Teddy Bear (12 inch)',selling_price:599,opening_stock:10,gst_percent:0,image_url:'/uploads/products/catalogue-9413.png'});
+  await request('/inventory/transfer','POST',{product_id:product.id,qty:6,to_rack_id:rack.id,to_shelf_id:shelf.id,remarks:'Place toys'});
+  assert.equal(await conserved(product.id),10);
+  await request('/inventory/transfer','POST',{product_id:product.id,qty:7,from_rack_id:rack.id,from_shelf_id:shelf.id,to_rack_id:b.general_rack_id},400);
+  await request('/inventory/transfer','POST',{product_id:product.id,qty:1,from_rack_id:rack.id,from_shelf_id:shelf.id,to_rack_id:String(rack.id),to_shelf_id:String(shelf.id)},400);
+  await request('/inventory/transfer','POST',{product_id:product.id,qty:1,from_rack_id:rack.id,from_shelf_id:shelf.id,to_rack_id:b.general_rack_id,to_shelf_id:shelf.id},400);
+  assert.equal(Number((await request('/warehouses/'+a.id)).products[0].qty),6);assert.equal(await conserved(product.id),10);
+  await request('/racks/'+a.general_rack_id,'DELETE',undefined,400);await request('/racks/'+rack.id,'DELETE',undefined,400);
+ });
+ await t.test('concurrent transfers cannot overspend a location; dispatch stays inside the selected godown',async()=>{
+  const results=await Promise.all([1,2].map(()=>fetch(origin+'/api/inventory/transfer',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({product_id:product.id,qty:4,from_rack_id:rack.id,from_shelf_id:shelf.id,to_rack_id:b.general_rack_id})})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);assert.equal(await conserved(product.id),10);
+  const sale={items:[{product_id:product.id,qty:3}],warehouse_id:a.id,payments:[{method:'cash',amount:1797}]};await request('/sales/invoices','POST',sale,400);assert.equal(await conserved(product.id),10);
+  sale.items[0].qty=1;sale.payments[0].amount=599;await request('/sales/invoices','POST',sale);assert.equal(await conserved(product.id),9);
+  assert.equal(Number((await request('/warehouses/'+a.id)).products[0].qty),1);
+  const before=(await request('/warehouses')).unassigned.qty;await initSchema();assert.equal((await request('/warehouses')).unassigned.qty,before);
+ });
+ await t.test('employees cannot create godowns or transfer stock without permission',async()=>{
+  await request('/auth/login','POST',{email:'staff@godowns.test',password,portal:'employee'});await request('/warehouses','POST',{code:'NO',name:'Not allowed'},403);await request('/inventory/transfer','POST',{product_id:product.id,qty:1,to_rack_id:a.general_rack_id},403);cookie=ownerCookie;
+ });
+ await t.test('mobile adds product with image to a rack; website sees it; UI screens fit phone sizes',async()=>{
+  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},userAgent:'Mozilla/5.0 UKZAdminAndroid/1.2.0',isMobile:true,hasTouch:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));await fs.mkdir('.local/design-review',{recursive:true});
+  await page.goto(origin+'/?app=admin');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await page.screenshot({path:'.local/design-review/login.png',fullPage:true,animations:'disabled'});
+  await page.getByLabel('Email address',{exact:true}).fill('owner@godowns.test');await page.getByLabel('Password',{exact:true}).fill(password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Your store at a glance',exact:true}).waitFor();
+  await page.locator('.app-bottom-nav a[href="#products"]').click();await page.getByRole('button',{name:'+ Add product',exact:true}).click();
+  const form=page.locator('dialog');await form.getByLabel('Product name',{exact:true}).fill('Stacking Ring Toy');await form.getByLabel('Selling price (₹, before GST)').fill('399');await form.getByLabel('Opening stock',{exact:true}).fill('10');await form.getByLabel('Godown / rack',{exact:true}).selectOption(String(rack.id));await form.getByLabel('Shelf (optional)',{exact:true}).selectOption(String(shelf.id));
+  await form.locator('[name="image_file"]').setInputFiles('public/uploads/products/catalogue-9573.png');await form.getByRole('button',{name:'Save product',exact:true}).click();await form.waitFor({state:'hidden'});
+  const saved=(await request('/products?search=Stacking')).rows[0];assert.equal(Number(saved.current_stock),10);assert.match(saved.image_url,/saved-/);assert.equal(Number((await request('/warehouses/'+a.id)).products.find(p=>p.product_id===saved.id).qty),10);
+  await page.getByRole('button',{name:'Enlarge Stacking Ring Toy',exact:true}).first().click();await page.getByRole('button',{name:'Zoom in',exact:true}).click();assert.equal(await page.locator('#zoom-level').textContent(),'150%');await page.locator('dialog [data-close]').first().click();
+  await page.evaluate(id=>location.hash='warehouses?id='+id,a.id);await page.getByRole('button',{name:'Transfer',exact:true}).first().waitFor();const location=(await request('/warehouses/'+a.id)).products.find(p=>p.product_id===saved.id);
+  await page.locator(`[data-action="warehouse-transfer"][data-id="${location.location_id}"]`).click();await page.locator('dialog').getByLabel('Godown / rack',{exact:true}).selectOption(String(b.general_rack_id));await page.locator('dialog').getByLabel('Quantity',{exact:true}).fill('3');await page.locator('dialog').getByLabel('Transfer note',{exact:true}).fill('Move to City');await page.getByRole('button',{name:'Transfer stock',exact:true}).click();await page.locator('dialog').waitFor({state:'hidden'});assert.equal(await conserved(saved.id),10);assert.equal(Number((await request('/warehouses/'+b.id)).products.find(p=>p.product_id===saved.id).qty),3);
+  await page.evaluate(()=>document.querySelector('#toast-root').replaceChildren());
+  const routes=['dashboard','more','pos','products','inventory','warehouses','invoices','customers','employees','tasks','celebrations','messages','notifications','settings'];
+  for(const width of [320,390,430,768]){await page.setViewportSize({width,height:844});for(const route of routes){await page.evaluate(r=>location.hash=r,route);await page.waitForFunction(r=>document.body.dataset.route===r&&!document.querySelector('#content [role="status"]'),route);await page.locator('#content').waitFor();assert.equal(await page.locator('#content>.banner.err').count(),0,`${route} route failed`);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${route} overflows at ${width}`);const nav=await page.locator('.app-bottom-nav').boundingBox();assert.ok(nav.y>=0&&nav.y+nav.height<=845,`${route} footer outside viewport`);if(width===390)await page.screenshot({path:`.local/design-review/${route}.png`,fullPage:true,animations:'disabled'});}}
+  await page.setViewportSize({width:390,height:844});await page.locator('.app-bottom-nav a[href="#pos"]').click();await page.getByRole('button',{name:'Add Stacking Ring Toy to bill',exact:true}).click();await page.getByRole('button',{name:/Current bill/}).click();await page.getByLabel('Customer name',{exact:true}).fill('Rohit Kumar');await page.getByLabel('Mobile number',{exact:true}).fill('9876543210');await page.getByLabel('Dispatch godown',{exact:true}).selectOption(String(b.id));await page.screenshot({path:'.local/design-review/billing.png',fullPage:true,animations:'disabled'});await page.getByRole('button',{name:'Complete sale',exact:true}).click();await page.getByRole('button',{name:'Cash received · complete sale',exact:true}).click();await page.locator('.retail-receipt').waitFor();assert.match(await page.locator('.retail-receipt').innerText(),/Rohit Kumar/);await page.screenshot({path:'.local/design-review/receipt.png',fullPage:true,animations:'disabled'});assert.equal(Number((await request('/warehouses/'+b.id)).products.find(p=>p.product_id===saved.id).qty),2);assert.equal(await conserved(saved.id),9);
+  await page.locator('dialog [data-close]').first().click();await page.evaluate(()=>location.hash='warehouses');await page.getByRole('button',{name:'+ Add godown',exact:true}).click();await page.getByLabel('Godown name',{exact:true}).fill('New warehouse');await page.getByLabel('Unique godown code',{exact:true}).fill('NEW');await page.getByRole('button',{name:'Create godown',exact:true}).click();await page.getByRole('heading',{name:'New warehouse',exact:true}).waitFor();await page.getByRole('button',{name:'+ Add rack',exact:true}).click();await page.getByLabel('Unique rack code',{exact:true}).fill('NEW-R1');await page.getByLabel('Rack name',{exact:true}).fill('New rack');await page.getByRole('button',{name:'Add rack',exact:true}).click();await page.locator('.rack-tile').filter({hasText:'New rack'}).click();await page.getByLabel('Shelf code',{exact:true}).fill('S1');await page.getByRole('button',{name:'Add shelf',exact:true}).click();await page.locator('dialog').waitFor({state:'hidden'});
+  const desktop=await browser.newPage({viewport:{width:1440,height:1000}});await desktop.request.post(origin+'/api/auth/login',{data:{email:'owner@godowns.test',password,portal:'admin'}});await desktop.goto(origin+'/#warehouses');await desktop.locator('.godown-card').filter({hasText:'New warehouse'}).waitFor();assert.equal(await desktop.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await desktop.screenshot({path:'.local/design-review/desktop-godowns.png',fullPage:true,animations:'disabled'});await desktop.locator('.godown-card').filter({hasText:'Main store'}).click();await desktop.getByText('Stacking Ring Toy',{exact:true}).waitFor();assert.deepEqual(errors,[]);
+ });
+});

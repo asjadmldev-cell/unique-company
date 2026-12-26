@@ -1,7 +1,7 @@
 import {offlineMode,nativeMode,saveFile} from './mobile.js';
 import {createDashboard} from './dashboard.js';
 import {escapeHTML as h, money} from './ui.js';
-export const photo = (p, cls='') => `<span class="product-photo ${cls}">${p.image_url && (/^\/uploads\//.test(p.image_url)||/^https?:\/\//i.test(p.image_url)||(offlineMode&&/^data:image\/(png|jpeg|webp);base64,/.test(p.image_url))) ? `<img src="${h(p.image_url)}" alt="${h(p.name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span>No photo</span>'}</span>`;
+export const photo = (p, cls='') => `<span class="product-photo ${cls}" ${p.image_url&&!cls.includes('editor-photo')&&!cls.includes('static-photo')?`role="button" tabindex="0" data-action="photo-zoom" aria-label="Enlarge ${h(p.name||'product photo')}"`:""}>${p.image_url && (/^\/uploads\//.test(p.image_url)||/^https?:\/\//i.test(p.image_url)||(offlineMode&&/^data:image\/(png|jpeg|webp);base64,/.test(p.image_url))) ? `<img src="${h(p.image_url)}" alt="${h(p.name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span>No photo</span>'}</span>`;
 export function registerFeatures(ctx) {
  const {views,actions,routes,api,modal,field,select,table,card,pageHead,stat,button,icon,badge,date,toast,state,can,renderRoute,showInvoice}=ctx;
  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

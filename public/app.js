@@ -2,6 +2,7 @@ import {mobileMode,offlineMode,nativeMode,saveFile} from './mobile.js';
 import {registerMobile,mobileShell,localSetup} from './mobile-ui.js';
 const offlineApi=offlineMode?(await import('./offline-store.js')).offlineApi:null;
 import {registerPOS} from './pos.js';
+import {registerWarehouses,locationPicker,bindLocationPicker} from './warehouses.js';
 import { registerFeatures, photo } from './admin-features.js';
 import { escapeHTML as h, money } from './ui.js';
 
@@ -159,6 +160,7 @@ function setMenu(open) {
 async function renderRoute() {
   if (!state.user) return;
   const version = ++routeVersion;
+  const changedRoute=state.lastRoute!==location.hash;state.lastRoute=location.hash;
   const requested = location.hash.slice(1).split('?')[0];
   const route = routes.find(r => r[0] === requested && can(r[2])) || routes.find(r => can(r[2]));
   if (requested !== route[0]) history.replaceState(null, '', `#${route[0]}`);
@@ -168,11 +170,13 @@ async function renderRoute() {
     if (el.dataset.route === route[0]) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   });
   document.body.dataset.route=route[0];
-  document.querySelector('#page-title').textContent = route[1];
+  if(mobileMode&&!['dashboard','pos','products','invoices','more'].includes(route[0])){const more=document.querySelector('.app-bottom-nav [data-route=more]');more?.classList.add('active');more?.setAttribute('aria-current','page');}
+  document.querySelector('#page-title').textContent = mobileMode&&route[0]==='dashboard'?'Hi, '+state.user.name.split(' ')[0]+' 👋':route[1];
+  if(mobileMode){let back=document.querySelector('.app-header-back');if(!back){back=document.createElement('button');back.type='button';back.className='btn icon-btn app-header-back';back.dataset.action='app-back';back.setAttribute('aria-label','Back to home');back.textContent='←';document.querySelector('.topbar').prepend(back);}back.hidden=['dashboard','more'].includes(route[0]);}
   document.title = `${route[1]} · Unique Kids Zone`;
   const content = document.querySelector('#content');
   content.innerHTML = '<div class="empty" role="status">Loading…</div>';
-  const paint = html => { if (version === routeVersion && content.isConnected) content.innerHTML = html; };
+  const paint = html => { if (version === routeVersion && content.isConnected) {content.innerHTML = html;if(changedRoute)window.scrollTo(0,0);} };
   try { await views[route[0]](paint); }
   catch (error) { paint(`<div class="banner err" role="alert">${h(error.message)}</div>${button('Try again', 'refresh')}`); }
 }
@@ -211,12 +215,13 @@ const views = {
     const [result, categories] = await Promise.all([api(`/products?${params}`), api('/masters/categories')]);
     paint(`${pageHead('Product catalogue', `${result.total} products · Manage prices and keep your catalogue ready to sell.`, `${can('excel.export') ? '<a class="btn btn-outline" href="/api/products/export">Export Excel</a>' : ''}${can('products.manage') ? button('+ Add product', 'product-new', 'btn-primary') : ''}`)}
       <form id="product-search" class="toolbar filter-bar"><input class="input search-input" name="search" aria-label="Search products" placeholder="Search name, SKU, or barcode" value="${h(state.productQuery)}"><select class="input filter-input" name="category" aria-label="Category"><option value="">All categories</option>${categories.rows.map(c => `<option value="${c.id}" ${String(c.id) === state.category ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select><select class="input filter-input" name="stock" aria-label="Stock filter">${[['', 'All stock'], ['1', 'Low stock'], ['out', 'Out of stock']].map(([v,l]) => `<option value="${v}" ${state.stock === v ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="input filter-input" name="status" aria-label="Product status">${[['', 'All statuses'], ['active', 'Active'], ['pending_verification', 'Pending verification'], ['archived', 'Archived']].map(([v,l]) => `<option value="${v}" ${state.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn btn-primary">Search</button></form>
-      <section class="card">${table(['Product', 'Category', 'Selling price', 'Stock', 'Status', ''], result.rows.map(p => [`<div class="catalogue-product">${photo(p)}<div><strong>${h(p.name)}</strong><div class="muted small">${h(p.sku)}</div></div></div>`, h(p.category_name || 'Uncategorised'), p.selling_price === null ? '<span class="muted">Not set</span>' : money(p.selling_price), `<span class="badge ${Number(p.current_stock) <= Number(p.min_stock) ? 'amber' : 'green'}">${h(p.current_stock)} ${h(p.unit)}</span>`, badge(p.status), can('products.manage') ? button('Edit', 'product-edit', 'btn-outline btn-sm', `data-id="${p.id}"`) : '']), 'No matching products. Try a different search.')}</section>
+      <section class="mobile-product-list card">${result.rows.length?result.rows.map(p=>`<article class="mobile-product-row">${photo(p)}<div><strong>${h(p.name)}</strong><small>${h(p.sku)}</small><span>Stock: ${Number(p.current_stock)} ${h(p.unit)} ${p.status==='active'?'':badge(p.status)}</span></div><aside><strong>${p.selling_price===null?'Not set':money(p.selling_price)}</strong>${can('products.manage')?button('Edit','product-edit','btn-outline btn-sm',`data-id="${p.id}" aria-label="Edit ${h(p.name)}"`):''}</aside></article>`).join(''):'<p class="empty">No matching products.</p>'}</section>
+      <section class="card desktop-product-table">${table(['Product', 'Category', 'Selling price', 'Stock', 'Status', ''], result.rows.map(p => [`<div class="catalogue-product">${photo(p)}<div><strong>${h(p.name)}</strong><div class="muted small">${h(p.sku)}</div></div></div>`, h(p.category_name || 'Uncategorised'), p.selling_price === null ? '<span class="muted">Not set</span>' : money(p.selling_price), `<span class="badge ${Number(p.current_stock) <= Number(p.min_stock) ? 'amber' : 'green'}">${h(p.current_stock)} ${h(p.unit)}</span>`, badge(p.status), can('products.manage') ? button('Edit', 'product-edit', 'btn-outline btn-sm', `data-id="${p.id}"`) : '']), 'No matching products. Try a different search.')}</section>
       <div class="toolbar mt16"><span class="muted grow">Page ${result.page} of ${Math.max(1, Math.ceil(result.total / result.limit))}</span>${button('Previous', 'product-prev', 'btn-outline', result.page <= 1 ? 'disabled' : '')}${button('Next', 'product-next', 'btn-outline', result.page * result.limit >= result.total ? 'disabled' : '')}</div>`);
   },
   async inventory(paint) {
     const [s, transactions] = await Promise.all([api('/inventory/summary'), api('/inventory/transactions?limit=50')]);
-    paint(`${pageHead('Inventory', 'Current stock and the latest 50 stock movements.', can('inventory.manage') ? button('+ Add stock', 'stock-add', 'btn-primary') : '')}<div class="stat-grid">${stat('Products', h(s.products))}${stat('Units on hand', h(s.total_units), 'pink')}${stat('Low stock', h(s.low_stock), 'amber')}${stat('Out of stock', h(s.out_of_stock), 'red')}</div><section class="card">${table(['Date', 'Product', 'Movement', 'In', 'Out', 'Balance', 'Remarks'], transactions.rows.map(t => [date(t.created_at), h(t.product_name), badge(t.txn_type), h(t.qty_in), h(t.qty_out), h(t.new_stock), h(t.remarks || '—')]), 'Stock movements will appear when products are received or sold.')}</section>`);
+    paint(`${pageHead('Inventory', 'Current stock and the latest 50 stock movements.', `${!offlineMode?'<a class="btn btn-outline" href="#warehouses">Godowns & racks →</a>':''}${can('inventory.manage')?button('+ Add stock','stock-add','btn-primary'):''}`)}<div class="stat-grid">${stat('Products', h(s.products))}${stat('Units on hand', h(s.total_units), 'pink')}${stat('Low stock', h(s.low_stock), 'amber')}${stat('Out of stock', h(s.out_of_stock), 'red')}</div><section class="card">${table(['Date', 'Product', 'Movement', 'In', 'Out', 'Balance', 'Location / remarks'], transactions.rows.map(t => [date(t.created_at), h(t.product_name), badge(t.txn_type), h(t.qty_in), h(t.qty_out), h(t.new_stock), `<strong>${h(t.rack_code||'Unassigned')}${t.shelf_code?' / '+h(t.shelf_code):''}</strong><div class="muted small">${h(t.remarks||'')}</div>`]), 'Stock movements will appear when products are received or sold.')}</section>`);
   },
   async invoices(paint) {
     const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -245,7 +250,8 @@ const views = {
 async function editProduct(id) {
   const [categories, record] = await Promise.all([api('/masters/categories'), id ? api(`/products/${id}`) : Promise.resolve({ product: {} })]);
   const p = record.product;
-  const dialog = modal(id ? 'Edit product' : 'Add product', `<div class="form-grid">${field('name', 'Product name', p.name, 'text', 'required maxlength="200"')}${field('sku', 'SKU · automatic if blank', p.sku)}${field('barcode', 'Barcode · automatic if blank', p.barcode)}${select('category_id', 'Category', [['', 'Uncategorised'], ...categories.rows.map(c => [c.id, c.name])], p.category_id)}${field('selling_price', 'Selling price (₹, before GST)', p.selling_price, 'number', 'min="0" step="0.01"')}${field('purchase_price', 'Purchase price (₹)', p.purchase_price, 'number', 'min="0" step="0.01"')}${field('mrp', 'MRP (₹)', p.mrp, 'number', 'min="0" step="0.01"')}${field('gst_percent', 'GST (%)', p.gst_percent || 0, 'number', 'min="0" max="100" step="0.01"')}${field('unit', 'Unit', p.unit || 'pcs', 'text', 'required')}${field('min_stock', 'Low stock threshold', p.min_stock || 0, 'number', 'min="0" step="0.01"')}${!id ? field('opening_stock', 'Opening stock', 0, 'number', 'min="0" step="0.01"') : select('status', 'Status', [['active', 'Active'], ['pending_verification', 'Pending verification'], ['archived', 'Archived']], p.status)}</div><div class="product-image-editor">${photo(p, 'editor-photo')}<div class="grow">${field('image_url','Image URL or uploaded photo',p.image_url,'text','placeholder="https://…"')}${field('image_file','Upload product photo','','file','accept="image/png,image/jpeg,image/webp"')}<p class="muted small">PNG, JPEG or WebP · maximum 5 MB. Uploading replaces the photo when you save.</p></div></div>`, 'Save product', async (body, form) => {
+  const locationFields=!id&&!offlineMode?await locationPicker(api,select):'';
+  const dialog = modal(id ? 'Edit product' : 'Add product', `<div class="form-grid">${field('name', 'Product name', p.name, 'text', 'required maxlength="200"')}${field('sku', 'SKU · automatic if blank', p.sku)}${field('barcode', 'Barcode · automatic if blank', p.barcode)}${select('category_id', 'Category', [['', 'Uncategorised'], ...categories.rows.map(c => [c.id, c.name])], p.category_id)}${field('selling_price', 'Selling price (₹, before GST)', p.selling_price, 'number', 'min="0" step="0.01"')}${field('purchase_price', 'Purchase price (₹)', p.purchase_price, 'number', 'min="0" step="0.01"')}${field('mrp', 'MRP (₹)', p.mrp, 'number', 'min="0" step="0.01"')}${field('gst_percent', 'GST (%)', p.gst_percent || 0, 'number', 'min="0" max="100" step="0.01"')}${field('unit', 'Unit', p.unit || 'pcs', 'text', 'required')}${field('min_stock', 'Low stock threshold', p.min_stock || 0, 'number', 'min="0" step="0.01"')}${!id ? field('opening_stock', 'Opening stock', 0, 'number', 'min="0" step="0.01"') : select('status', 'Status', [['active', 'Active'], ['pending_verification', 'Pending verification'], ['archived', 'Archived']], p.status)}</div>${locationFields}<div class="product-image-editor">${photo(p, 'editor-photo')}<div class="grow">${field('image_url','Image URL or uploaded photo',p.image_url,'text','placeholder="https://…"')}${field('image_file','Upload product photo','','file','accept="image/png,image/jpeg,image/webp"')}<p class="muted small">PNG, JPEG or WebP · maximum 5 MB. Uploading replaces the photo when you save.</p></div></div>`, 'Save product', async (body, form) => {
     body.name = body.name.trim();
     if (!body.name) throw new Error('Enter a product name.');
     const imageFile=form.elements.image_file.files[0];
@@ -256,6 +262,7 @@ async function editProduct(id) {
     await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
     toast('Product saved.'); await renderRoute();
   }, true);
+  if(locationFields)bindLocationPicker(dialog,api,select);
   let previewURL;
   dialog.querySelector('[name="image_file"]').addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(file);dialog.querySelector('.editor-photo').innerHTML=`<img src="${previewURL}" alt="Selected product photo">`;});
   dialog.addEventListener('close',()=>{if(previewURL)URL.revokeObjectURL(previewURL);});
@@ -310,6 +317,12 @@ const actions = {
       toast('Stock added.'); await renderRoute();
     });
   },
+  'photo-zoom'(el) {
+    const img=el.querySelector('img');if(!img)return;
+    const dialog=modal(img.alt||'Product photo',`<div class="photo-zoom-tools"><button type="button" class="btn btn-outline" data-zoom="out" aria-label="Zoom out">−</button><span id="zoom-level">100%</span><button type="button" class="btn btn-outline" data-zoom="in" aria-label="Zoom in">+</button><button type="button" class="btn btn-outline" data-zoom="reset">Reset</button></div><div class="photo-zoom-stage"><img src="${h(img.src)}" alt="${h(img.alt)}"></div><p class="muted small">Tap + to zoom. Scroll to see the enlarged image.</p>`,null,null,true);
+    let scale=1;const apply=()=>{dialog.querySelector('.photo-zoom-stage img').style.width=(scale*100)+'%';dialog.querySelector('#zoom-level').textContent=Math.round(scale*100)+'%';};
+    dialog.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{scale=b.dataset.zoom==='reset'?1:Math.min(4,Math.max(1,scale+(b.dataset.zoom==='in'?.5:-.5)));apply();});
+  },
   invoice: el => showInvoice(el.dataset.id),
   print: () => nativeMode ? location.href='ukzadmin://print' : window.print(),
   task(el) {
@@ -322,6 +335,7 @@ const actions = {
 
 registerFeatures({views,actions,routes,api,modal,field,select,table,card,pageHead,stat,button,icon,badge,date,toast,state,can,renderRoute,showInvoice});
 registerPOS({views,actions,api,modal,field,select,pageHead,button,icon,toast,state,can,renderRoute,showInvoice});
+if(!offlineMode)registerWarehouses({views,actions,routes,api,modal,field,select,table,pageHead,stat,button,icon,toast,can,renderRoute});
 if(mobileMode)registerMobile({views,actions,routes,api,modal,field,pageHead,button,icon,toast,state,renderRoute,showInvoice,setMenu});
 
 document.addEventListener('click', async event => {
@@ -393,3 +407,5 @@ if(offlineMode && !(await api('/local/status')).initialized) {
   state.user = (await api('/auth/me')).user;
   shell(); await renderRoute();
 } catch (error) { login(error.status === 401 ? '' : error.message); }
+
+document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role=button][data-action=photo-zoom]')){event.preventDefault();event.target.click();}});

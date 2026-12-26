@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(250,247,253));setContentView(root);
+        root=new FrameLayout(this);root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{Color.rgb(105,0,141),Color.WHITE}));setContentView(root);
         // Keep web UI clear of Android status/navigation bars and the keyboard.
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);}
@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setSupportMultipleWindows(false);settings.setMediaPlaybackRequiresUserGesture(true);settings.setUserAgentString(settings.getUserAgentString()+" UKZAdminAndroid/"+BuildConfig.VERSION_NAME);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        settings.setSupportZoom(true);settings.setBuiltInZoomControls(true);settings.setDisplayZoomControls(false);settings.setUseWideViewPort(true);settings.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(123,55,170)));root.addView(progress,new FrameLayout.LayoutParams(-1,dp(3),Gravity.TOP));
@@ -122,10 +123,11 @@ public class MainActivity extends Activity {
         root.addView(offlinePanel,new FrameLayout.LayoutParams(-1,-1));
     });}
     private void showLaunch(){
-        hideLaunch();launchPanel=new LinearLayout(this);launchPanel.setOrientation(LinearLayout.VERTICAL);launchPanel.setGravity(Gravity.CENTER);launchPanel.setBackgroundColor(Color.rgb(250,247,253));
+        hideLaunch();launchPanel=new LinearLayout(this);launchPanel.setOrientation(LinearLayout.VERTICAL);launchPanel.setGravity(Gravity.CENTER);launchPanel.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.rgb(74,0,101),Color.rgb(143,0,178),Color.rgb(83,0,116)}));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.brand_logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);launchPanel.addView(logo,new LinearLayout.LayoutParams(dp(260),dp(190)));
-        TextView label=new TextView(this);label.setText("Unique Kids Zone");label.setTextSize(24);label.setTextColor(Color.rgb(66,35,84));launchPanel.addView(label);
-        TextView detail=new TextView(this);detail.setText("Opening your store…");detail.setTextSize(14);detail.setTextColor(Color.rgb(120,100,132));detail.setPadding(0,dp(14),0,0);launchPanel.addView(detail);
+        TextView label=new TextView(this);label.setText("Unique Kids Zone");label.setTextSize(24);label.setTextColor(Color.WHITE);launchPanel.addView(label);
+        TextView detail=new TextView(this);detail.setText("Your store. A little more joy.");detail.setTextSize(14);detail.setTextColor(Color.rgb(243,218,252));detail.setPadding(0,dp(14),0,0);launchPanel.addView(detail);
+        ProgressBar spinner=new ProgressBar(this);spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));LinearLayout.LayoutParams spinLayout=new LinearLayout.LayoutParams(dp(28),dp(28));spinLayout.topMargin=dp(30);launchPanel.addView(spinner,spinLayout);
         root.addView(launchPanel,new FrameLayout.LayoutParams(-1,-1));
     }
     private void hideLaunch(){if(launchPanel!=null){root.removeView(launchPanel);launchPanel=null;}}

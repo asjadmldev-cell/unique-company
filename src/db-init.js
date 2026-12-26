@@ -10,6 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export async function initSchema() {
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(sql);
+  await pool.query(fs.readFileSync(path.join(__dirname,'warehouses.sql'),'utf8'));
   for (const [code,label,portal] of PERMISSIONS) await pool.query('INSERT INTO permissions(code,label,portal) VALUES($1,$2,$3) ON CONFLICT(code) DO UPDATE SET label=EXCLUDED.label,portal=EXCLUDED.portal',[code,label,portal]);
 }
 

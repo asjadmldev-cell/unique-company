@@ -78,7 +78,7 @@ test('CRM API: login, catalogue, cash and credit billing, stock ledger, permissi
   });
   await t.test('cash sale records tax, stock, mixed locations and cash correctly', async () => {
     const rack = await request('/racks', 'POST', { code: 'TEST-RACK' });
-    await q('INSERT INTO stock_locations (product_id,rack_id,qty) VALUES ($1,$2,1)', [product.id, rack.id]);
+    await request('/inventory/transfer','POST',{product_id:product.id,to_rack_id:rack.id,qty:1});
     const invoice = await request('/sales/invoices', 'POST', { items: [{ product_id: product.id, qty: 2 }], payments: [{ method: 'cash', amount: 236 }] });
     assert.equal(invoice.total, 236);
     assert.equal(invoice.balance, 0);
