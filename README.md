@@ -16,6 +16,17 @@ Open http://localhost:3000, choose **Admin Login**, and sign in with `ADMIN_EMAI
 
 `npm run dev` restarts the server when backend files change. `npm run db:init` applies the schema without importing the catalogue. `npm run backup` creates a PostgreSQL dump in `backups/` and requires `pg_dump` on the PATH.
 
+### Deploy on Vercel
+
+The production site is https://unique-company.vercel.app. Vercel runs the Express API, but the PostgreSQL database must be connected separately. A successful deployment alone does not create the database or admin account.
+
+1. Connect a dedicated PostgreSQL database to the project's **Production** environment. The application reads `DATABASE_URL`; never use a localhost URL on Vercel.
+2. Set a private, randomly generated `SESSION_SECRET` and `NODE_ENV=production` in Vercel's environment settings. Keep credentials out of Git.
+3. For a new, empty store, apply the schema and seed with an explicitly configured `ADMIN_EMAIL` and `ADMIN_PASSWORD`. For an existing store, back up its database and restore that snapshot into an empty target instead; this preserves users, prices, stock, customers and invoices.
+4. Redeploy after changing environment variables. Verify an admin login, `/api/auth/me`, the dashboard and the product list. `/api/health` checks the web process, not database readiness.
+
+The production database is separate from this workspace's local database and the APK's offline database. New transactions do not automatically synchronize between them. Vercel's request-based functions also do not provide the persistent background scheduler described below. Uploaded files need durable storage, and server-side receipt PDF generation needs a deployment-compatible Chromium runtime.
+
 ### This workspace’s local instance
 
 A project-specific PostgreSQL cluster was created in `.local/postgres`, listening on `127.0.0.1:55432`. The working database is `unique_kids_zone`; `unique_kids_zone_test` is reserved for automated tests. The generated `.env` contains the local admin credentials and session secret. Both `.env` and `.local/` are ignored by Git.

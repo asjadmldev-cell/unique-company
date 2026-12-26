@@ -19,3 +19,4 @@ android/app/src/main/assets/
 *.apk
 !artifacts/Unique-Kids-Zone-Admin-v1.0.0.apk
 .vscode/
+.vercel/
