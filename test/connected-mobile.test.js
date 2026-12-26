@@ -19,11 +19,26 @@ test('live mobile app shares website login, product changes, invoices and passwo
  await request('/auth/login','POST',{email:'owner@connected.test',password,portal:'admin'});
  const product=await request('/products','POST',{name:'Shared teddy',selling_price:499,gst_percent:0,opening_stock:10});
  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},userAgent:'Mozilla/5.0 UKZAdminAndroid/1.1.0'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base+'/?app=admin');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+ let releaseSession;const delayedSession=new Promise(resolve=>{releaseSession=resolve;});
+ await page.route('**/api/mobile/auth/me',async route=>{await delayedSession;await route.continue();});
+ await page.goto(base+'/?app=admin');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor({timeout:3000});
+ assert.equal(await page.getByText('Loading Unique Kids Zone…',{exact:true}).count(),0);
  assert.equal(await page.getByRole('radio',{name:'Employee Login'}).count(),0);
  assert.equal(await page.getByText('Create my workspace').count(),0);
  await page.getByLabel('Email address',{exact:true}).fill('owner@connected.test');await page.getByLabel('Password',{exact:true}).fill(password);await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await page.getByRole('heading',{name:'Your store at a glance',exact:true}).waitFor();
+ releaseSession();
+ for(const height of [844,640,420]){
+  await page.setViewportSize({width:390,height});await page.locator('[data-action="menu"]').click();
+  await page.locator('.sidebar .nav').evaluate(el=>el.scrollTop=el.scrollHeight);
+  const target=page.locator('.sidebar a[href="#settings"]');await target.scrollIntoViewIfNeeded();
+  assert.equal(await target.evaluate(el=>{const r=el.getBoundingClientRect(),nav=document.querySelector('.app-bottom-nav').getBoundingClientRect();return r.top>=68&&r.bottom<=nav.top&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true,'Drawer settings must be visible, reachable and above the footer');
+  const footer=await page.locator('.app-bottom-nav').boundingBox();assert.ok(Math.abs(footer.y+footer.height-height)<1,'Footer must touch the bottom of the app viewport');
+  await page.locator('.app-bottom-nav a[href="#pos"]').click();await page.locator('.billing-page').waitFor();assert.equal(await page.locator('.sidebar.open').count(),0);
+  await page.locator('.app-bottom-nav a[href="#dashboard"]').click();await page.getByRole('heading',{name:'Your store at a glance',exact:true}).waitFor();
+ }
+ await page.setViewportSize({width:390,height:844});
+ const scripts=await page.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).map(r=>new URL(r.name).pathname));assert.equal(scripts.filter(p=>p.startsWith('/build/')).length,1);assert.ok(!scripts.includes('/app.js'));
  await page.locator('.app-bottom-nav a[href="#products"]').click();await page.getByText('Shared teddy',{exact:true}).first().waitFor();
  await request(`/products/${product.id}`,'PUT',{selling_price:799});
  await page.evaluate(()=>window.dispatchEvent(new Event('ukz:resume')));

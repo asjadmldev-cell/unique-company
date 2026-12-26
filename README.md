@@ -88,7 +88,7 @@ POS selling prices are before GST. Cash sales record the exact bill total receiv
 
 ### Unique Kids Zone Android app
 
-The signed release is `artifacts/Unique-Kids-Zone-v1.2.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
+The signed release is `artifacts/Unique-Kids-Zone-v1.3.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
 
 Billing, customers, products, stock and staff management use the same live API as the website. The app opens the current website UI on launch; use **More → Website & updates → Refresh app** to reload an already open app after a website deployment. Returning to the app refreshes the current view when there is no unfinished bill or open form. Internet is required; it does not create a separate offline store. Uploaded product photos persist in PostgreSQL, including when used in receipt PDFs.
 
@@ -127,3 +127,11 @@ Run `npm run db:init` before deploying this version to an existing database. `sr
 Godowns include a General area rack; staff with `racks.manage` can add racks and shelves. Product opening stock and stock additions accept a validated rack/shelf. Transfers require `inventory.manage`, lock the product before locations, reject insufficient source quantities and leave total stock unchanged. Billing from a selected godown cannot consume stock from another godown. All-locations billing preserves the existing allocation behaviour. Returns and cancellations go into Unassigned stock for inspection/reallocation.
 
 `test/warehouses-mobile.test.js` covers location validation, permissions, concurrent transfer contention, stock conservation, godown dispatch, mobile photo uploads and mobile-to-website data consistency. Browser layout checks cover every main screen at 320, 390, 430 and 768 px. Generated screenshots and private database backups stay under ignored `.local/`.
+
+### Startup and viewport fixes (1.3.0)
+
+`npm run build` generates `public/index.html` and content-hashed, minified JS/CSS bundles from `public/index.template.html`. `npm start`, `npm test` and Vercel build these first. Browser private data is not cached; only versioned public assets use immutable caching. Rebuild after editing frontend sources. The legacy offline module stays an external lazy import so it shares one on-device store instance.
+
+Android draws a native sign-in form while the WebView loads, transfers any typed values to the website form in memory, and submits through the normal website authentication flow. Credentials are never persisted in native preferences. The form switches only after the website signals usable UI. The logo is served from the APK only when its hash matches the website asset version. System/IME insets are applied once and consumed, following [WebView inset handling](https://chromium.googlesource.com/chromium/src/+/main/android_webview/docs/insets.md). Inside the app viewport, the main content and drawer scroll independently of the bottom navigation.
+
+The API reuses authenticated user data only within the same request; it still reads current account status/permissions on every new request. Login returns a safe user object, eliminating the follow-up `/auth/me` round trip. Dashboard aggregation uses one SQL request, independent catalogue counts/rows run in parallel, and frontend duplicate in-flight reads are coalesced without retaining response caches.

@@ -64,4 +64,23 @@
  .admin-app #toast-root {bottom:calc(83px + env(safe-area-inset-bottom));z-index:200}.admin-app .toast{font-size:13px;padding:14px 16px}.admin-app .task-card,.admin-app .customer-intro,.admin-app .celebration-hero{border-radius:18px}.admin-app .settings-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){.admin-app *, .godown-card{transition:none!important;animation:none!important}}
+/* The app owns one viewport. Only the content and drawer scroll, never the footer. */
+@media(max-width:760px){
+ .admin-app {--app-nav-height:calc(64px + env(safe-area-inset-bottom))}
+ .native-app {--app-nav-height:64px}
+ .admin-app .shell{position:fixed;inset:0;height:100dvh;min-height:0;display:block;overflow:hidden}
+ .admin-app .shell>.main{height:100%;min-height:0;margin-left:0;padding-bottom:var(--app-nav-height);overflow:hidden;display:flex;flex-direction:column}
+ .admin-app .topbar{position:relative;top:auto;flex:0 0 68px}
+ .admin-app .content{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;padding-bottom:28px}
+ .admin-app .app-bottom-nav{position:absolute;inset:auto 0 0;height:var(--app-nav-height);min-height:64px;z-index:70;padding:4px 8px calc(4px + env(safe-area-inset-bottom));box-sizing:border-box}
+ .native-app .app-bottom-nav{padding-bottom:4px}
+ .admin-app .app-bottom-nav a{min-height:48px}
+ .admin-app .sidebar{top:68px;bottom:var(--app-nav-height);height:calc(100dvh - 68px - var(--app-nav-height));max-height:none;z-index:60;display:flex;flex-direction:column;overflow:hidden}
+ .admin-app .sidebar .nav{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-bottom:20px}
+ .admin-app .sidebar-head,.admin-app .sidebar-foot{flex:0 0 auto}
+ .admin-app .sidebar-scrim{top:68px;bottom:var(--app-nav-height);z-index:50}
+ .admin-app .app-pos-tabs{top:0}
+ .admin-app .billing-products{padding-bottom:12px}
+ .admin-app .login-wrap{padding-top:24px;padding-bottom:24px}
+}
 @media print {.app-header-back,.app-bottom-nav{display:none!important}}

@@ -62,6 +62,9 @@ export async function loadUser(uid) {
 }
 
 export function authRequired(req, res, next) {
+  // Reuse authentication only within this request (mobile guard + route guard).
+  // Every new request still checks the current account and permissions in the DB.
+  if (req.user) return next();
   const token = req.cookies?.ukz_session;
   const payload = verifyToken(token);
   if (!payload) return res.status(401).json({ error: 'Not authenticated' });

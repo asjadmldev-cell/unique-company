@@ -23,3 +23,7 @@ android/app/src/main/assets/
 .vercel/
 
 !artifacts/Unique-Kids-Zone-v1.2.0.apk
+
+public/build/
+public/index.html
+!artifacts/Unique-Kids-Zone-v1.3.0.apk

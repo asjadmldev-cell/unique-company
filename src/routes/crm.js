@@ -35,14 +35,14 @@ router.put('/customers/:id',requirePerm('customers.manage'),async(req,res,next)=
 }catch(e){next(e);}});
 router.get('/celebrations',requirePerm('customers.view'),async(req,res,next)=>{try{res.json({today:indiaToday(),events:await upcomingEvents(Math.max(0,Math.min(366,Number(req.query.days)||30)))});}catch(e){next(e);}});
 router.get('/overview',requirePerm('reports.view'),async(req,res,next)=>{try{
- const stats=(await q(`SELECT (SELECT count(*)::int FROM users WHERE role='employee' AND is_active) AS employees,
+ const canCustomers=req.user.role==='admin'||req.user.permissions.includes('customers.view');
+ const [statsResult,events]=await Promise.all([q(`SELECT (SELECT count(*)::int FROM users WHERE role='employee' AND is_active) AS employees,
  (SELECT count(*)::int FROM assigned_tasks WHERE status<>'done') AS open_tasks,
  (SELECT count(*)::int FROM assigned_tasks WHERE status<>'done' AND due_date<CURRENT_DATE) AS overdue_tasks,
  (SELECT count(*)::int FROM customers WHERE deleted_at IS NULL) AS customers,
  (SELECT count(*)::int FROM products WHERE image_url IS NOT NULL AND image_url<>'' AND deleted_at IS NULL) AS product_images,
- (SELECT count(*)::int FROM products WHERE deleted_at IS NULL) AS products`)).rows[0];
- const canCustomers=req.user.role==='admin'||req.user.permissions.includes('customers.view');
- res.json({stats,events:canCustomers?(await upcomingEvents(30)).slice(0,6):[]});
+ (SELECT count(*)::int FROM products WHERE deleted_at IS NULL) AS products`),canCustomers?upcomingEvents(30):Promise.resolve([])]);
+ res.json({stats:statsResult.rows[0],events:events.slice(0,6)});
 }catch(e){next(e);}});
 router.get('/invoices/:id/receipt',requirePerm('invoices.view'),async(req,res,next)=>{try{res.json(await receiptMarkup(req.params.id));}catch(e){next(e);}});
 router.get('/invoices/:id/print',requirePerm('invoices.view'),async(req,res,next)=>{try{res.set('Cache-Control','no-store').type('html').send(await receiptDocument(req.params.id));}catch(e){next(e);}});

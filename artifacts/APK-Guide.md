@@ -1,8 +1,8 @@
-# Unique Kids Zone — Android app 1.2.0
+# Unique Kids Zone — Android app 1.3.0
 
 ## Install और login
 
-1. `Unique-Kids-Zone-v1.2.0.apk` फोन पर डाउनलोड करके install करें। जरूरत हो तो file manager/browser को “Install unknown apps” की अनुमति दें। Android 8 या नया चाहिए।
+1. `Unique-Kids-Zone-v1.3.0.apk` फोन पर डाउनलोड करके install करें। जरूरत हो तो file manager/browser को “Install unknown apps” की अनुमति दें। Android 8 या नया चाहिए।
 2. फोन में ऐप का नाम **Unique Kids Zone** और आपके ब्रांड का logo दिखेगा। ऐप सीधे https://unique-company.vercel.app के admin portal से जुड़ा है।
 3. वेबसाइट वाला admin email और वर्तमान password डालें। अलग mobile account बनाने की जरूरत नहीं है। ऐप में password रखा नहीं गया है; वेबसाइट पर password बदलने के बाद अगली बार वही नया password ऐप में चलेगा।
 
@@ -44,3 +44,12 @@ Purple header, rounded screens, रंगीन More menu और **Home · Sales
 ## Verification
 
 Isolated database/browser tests में stock conservation, concurrent transfer protection, permissions, photo upload, shared data, godown billing, receipt और 320/390/430/768 px layouts जाँचे गए हैं। Release APK signed और package verified है। Physical Android phone पर installation, file picker और printer का परीक्षण अभी बाकी है।
+
+## 1.3.0 — Startup, footer और speed fixes
+
+- ऐप खोलते ही native login form आता है। Email/password लिखना तुरंत शुरू कर सकते हैं; network तैयार होने पर sign-in वही website API से होता है। खाली “Loading Unique Kids Zone…” screen हटाई गई है। Login और live data के लिए internet चाहिए।
+- Android system-bar/keyboard insets एक बार लगते हैं। Footer नीचे रहता है; page और sidebar अलग scroll होते हैं। Sidebar के आख़िरी options तक scroll कर सकते हैं और drawer खुला रहने पर भी नीचे के tabs काम करते हैं।
+- UI files एक compressed, versioned JS/CSS bundle में हैं। अगले launch पर cached files दोबारा download नहीं होतीं; website update पर नया version लिया जाता है। Matching brand logo APK से मिलता है; website का logo version बदलने पर नया logo network से मिलता है।
+- Login के बाद अलग session fetch हटाया गया है। Mobile API हर request में account/permissions एक बार जाँचती है। Dashboard summaries एक database query में आती हैं।
+
+पुराना app uninstall किए बिना यह APK install करके update करें। Website UI अपने-आप update होती है, लेकिन native startup और Android footer fix के लिए **1.3.0 APK install करना जरूरी है**।

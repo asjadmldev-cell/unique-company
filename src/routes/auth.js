@@ -10,7 +10,7 @@ router.post('/login', async (req, res, next) => {
     const { email, password, portal } = req.body || {};
     if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) return res.status(400).json({ error: 'Email and password are required' });
     if (!['employee', 'admin'].includes(portal)) return res.status(400).json({ error: 'Please choose Employee Login or Admin Login' });
-    const r = await q('SELECT * FROM users WHERE lower(email)=lower($1)', [email.trim()]);
+    const r = await q(`SELECT u.*,COALESCE((SELECT array_agg(permission_code) FROM user_permissions WHERE user_id=u.id),'{}') AS permissions FROM users u WHERE lower(email)=lower($1)`, [email.trim()]);
     const user = r.rows[0];
     if (!user || !user.is_active) return res.status(401).json({ error: 'Invalid credentials' });
     const ok = await bcrypt.compare(password, user.password_hash);
@@ -21,9 +21,11 @@ router.post('/login', async (req, res, next) => {
     }
     const token = issueToken(user);
     res.cookie('ukz_session', token, { httpOnly: true, sameSite: 'lax', maxAge: 12 * 3600 * 1000, path: '/' });
-    await q('UPDATE users SET last_login_at=now() WHERE id=$1', [user.id]);
-    await audit({ user }, 'login', 'user', user.id, {});
-    res.json({ id: user.id, name: user.name, email: user.email, role: user.role });
+    await q(`WITH touched AS (UPDATE users SET last_login_at=now() WHERE id=$1 RETURNING id)
+      INSERT INTO audit_logs(user_id,user_name,action,entity,entity_id,details,ip)
+      SELECT id,$2,'login','user',id,'{}'::jsonb,$3 FROM touched`,[user.id,user.name,req.ip]);
+    const safeUser={id:user.id,name:user.name,email:user.email,role:user.role,is_active:user.is_active,permissions:user.role==='admin'?PERMISSIONS.map(p=>p[0]):user.permissions};
+    res.json({id:user.id,name:user.name,email:user.email,role:user.role,user:safeUser});
   } catch (e) { next(e); }
 });
 

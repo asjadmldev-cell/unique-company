@@ -117,20 +117,21 @@ router.get('/', authRequired, requirePerm('products.view'), async (req, res, nex
     if (shelf_id) { params.push(shelf_id); where.push(`p.shelf_id=$${params.length}`); }
     if (supplier_id) { params.push(supplier_id); where.push(`p.supplier_id=$${params.length}`); }
     const w = where.join(' AND ');
-    const total = (await q(`SELECT COUNT(*)::int c FROM products p WHERE ${w}`, params)).rows[0].c;
+    const countParams=[...params];
     const lim = Math.min(Number(limit) || 25, 200);
     const off = (Math.max(Number(page) || 1, 1) - 1) * lim;
     params.push(lim, off);
-    const rows = (await q(`
+    const [countResult,rowsResult]=await Promise.all([q(`SELECT COUNT(*)::int c FROM products p WHERE ${w}`,countParams),q(`
       SELECT p.*, c.name AS category_name, b.name AS brand_name, s.name AS supplier_name,
-             r.code AS rack_code, sh.code AS shelf_code, (SELECT COUNT(*)::int FROM products WHERE deleted_at IS NULL) AS _dummy
+             r.code AS rack_code, sh.code AS shelf_code
       FROM products p
       LEFT JOIN categories c ON c.id=p.category_id
       LEFT JOIN brands b ON b.id=p.brand_id
       LEFT JOIN suppliers s ON s.id=p.supplier_id
       LEFT JOIN racks r ON r.id=p.rack_id
       LEFT JOIN shelves sh ON sh.id=p.shelf_id
-      WHERE ${w} ORDER BY p.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params)).rows;
+      WHERE ${w} ORDER BY p.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params)]);
+    const total=countResult.rows[0].c,rows=rowsResult.rows;
     res.json({ total, page: Number(page) || 1, limit: lim, rows });
   } catch (e) { next(e); }
 });
@@ -140,10 +141,11 @@ router.get('/lookup', authRequired, requirePerm('pos.billing','products.view'), 
  const term=String(req.query.q||'').trim();const limit=Math.max(1,Math.min(200,Math.floor(Number(req.query.limit))||30));const page=Math.max(1,Math.min(100000,Math.floor(Number(req.query.page))||1));
  const params=[`%${term}%`,term];const where=["p.deleted_at IS NULL","p.status <> 'archived'","(p.name ILIKE $1 OR p.sku ILIKE $1 OR p.barcode = $2)"];
  if(req.query.category_id){params.push(req.query.category_id);where.push(`p.category_id=$${params.length}`);}
- const total=(await q(`SELECT count(*)::int AS count FROM products p WHERE ${where.join(' AND ')}`,params)).rows[0].count;
+ const countParams=[...params];
  params.push(limit,(page-1)*limit);
- const rows=(await q(`SELECT p.id,p.name,p.sku,p.barcode,p.selling_price,p.mrp,p.gst_percent,p.current_stock,p.unit,p.image_url,p.status,p.category_id,c.name AS category_name
- FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${where.join(' AND ')} ORDER BY (p.barcode=$2) DESC NULLS LAST,p.name,p.id LIMIT $${params.length-1} OFFSET $${params.length}`,params)).rows;
+ const [countResult,rowsResult]=await Promise.all([q(`SELECT count(*)::int AS count FROM products p WHERE ${where.join(' AND ')}`,countParams),q(`SELECT p.id,p.name,p.sku,p.barcode,p.selling_price,p.mrp,p.gst_percent,p.current_stock,p.unit,p.image_url,p.status,p.category_id,c.name AS category_name
+ FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${where.join(' AND ')} ORDER BY (p.barcode=$2) DESC NULLS LAST,p.name,p.id LIMIT $${params.length-1} OFFSET $${params.length}`,params)]);
+ const total=countResult.rows[0].count,rows=rowsResult.rows;
  res.json({rows,total,page,limit});
 }catch(e){next(e);}});
 

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import authRoutes from './routes/auth.js';
 import productRoutes, { mastersRouter } from './routes/products.js';
@@ -27,6 +28,7 @@ app.use(cookieParser());
 
 // --- API routes ---
 const apiRoutes = express.Router();
+apiRoutes.use((req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
 apiRoutes.use('/auth', authRoutes);
 apiRoutes.use('/products', productRoutes);
 apiRoutes.use('/warehouses',warehouseRoutes);
@@ -47,10 +49,20 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not fo
 
 // --- Static SPA ---
 const pub = path.join(__dirname, '..', 'public');
+app.use('/build',(req,res,next)=>{
+  const match=req.path.match(/^\/(app-[a-f0-9]{16}\.(js|css))$/);if(!match)return next();
+  const encoding=req.acceptsEncodings('br','gzip','identity');const suffix=encoding==='br'?'.br':encoding==='gzip'?'.gz':'';
+  const file=path.join(pub,'build',match[1]+suffix);if(!fs.existsSync(file))return next();
+  res.set({'Cache-Control':'public, max-age=31536000, immutable','Vary':'Accept-Encoding','Content-Type':match[2]==='js'?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});
+  if(suffix)res.set('Content-Encoding',encoding);res.sendFile(file);
+});
 app.get('/uploads/products/:filename',serveProductImage);
 // The APK bundles this catalogue locally; a hosted server must not expose stock/cost snapshots publicly.
 app.get('/mobile-seed.json',authRequired,requireAdmin,(req,res)=>res.sendFile(path.join(pub,'mobile-seed.json')));
-app.use(express.static(pub));
+app.use(express.static(pub,{setHeaders(res,file){
+  if(file.endsWith('.html'))res.set('Cache-Control','no-cache');
+  else if(/\.(png|jpe?g|webp|woff2?)$/i.test(file))res.set('Cache-Control','public, max-age=86400');
+}}));
 app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(pub, 'index.html')));
 
 // --- Errors ---

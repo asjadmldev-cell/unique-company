@@ -1,6 +1,6 @@
 import {mobileMode,offlineMode,nativeMode,saveFile} from './mobile.js';
 import {registerMobile,mobileShell,localSetup} from './mobile-ui.js';
-const offlineApi=offlineMode?(await import('./offline-store.js')).offlineApi:null;
+const offlineApi=offlineMode?(await import('/offline-store.js')).offlineApi:null;
 import {registerPOS} from './pos.js';
 import {registerWarehouses,locationPicker,bindLocationPicker} from './warehouses.js';
 import { registerFeatures, photo } from './admin-features.js';
@@ -53,7 +53,14 @@ const paths = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.box}</svg>`;
 
-async function api(path, { method = 'GET', body, ...options } = {}) {
+const pendingReads=new Map();
+function api(path,options={}) {
+  if((options.method||'GET')!=='GET'||options.signal)return requestApi(path,options);
+  if(pendingReads.has(path))return pendingReads.get(path);
+  const pending=requestApi(path,options).finally(()=>{if(pendingReads.get(path)===pending)pendingReads.delete(path);});pendingReads.set(path,pending);return pending;
+}
+async function requestApi(path, { method = 'GET', body, ...options } = {}) {
+  const sessionAtStart=state.user;
   if(offlineMode){try{return await offlineApi(path,{method,body});}catch(error){if(error.status===401&&state.user){state.user=null;state.cart=[];state.customer='';state.billingDraft=null;routeVersion++;document.querySelector('dialog')?.close();login('Your session has expired. Sign in to continue.');}throw error;}}
   let response;
   try {
@@ -61,7 +68,7 @@ async function api(path, { method = 'GET', body, ...options } = {}) {
   } catch { throw new Error('Unable to connect. Check your connection and try again.'); }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && state.user) {
+    if (response.status === 401 && state.user && state.user===sessionAtStart) {
       state.user = null;
       state.cart = [];state.customer='';state.billingDraft=null;state.posCustomer=null;state.transactionId='';
       routeVersion++;
@@ -107,6 +114,7 @@ function login(message = '') {
       </div></section>
     </div><footer class="login-page-foot"><span>© ${new Date().getFullYear()} Unique Kids Zone</span><span>Made for your everyday.</span></footer>
   </main>`;
+  document.dispatchEvent(new Event('ukz:ui-ready'));
   const portalInputs = [...document.querySelectorAll('.login-portals input')];
   portalInputs.forEach(input => input.addEventListener('change', () => {
     if (!input.checked) return;
@@ -126,8 +134,9 @@ function login(message = '') {
     portalInputs.forEach(input => input.disabled = true);
     document.querySelector('#login-error').textContent = '';
     try {
-      await api('/auth/login', { method: 'POST', body: credentials });
-      state.user = (await api('/auth/me')).user;
+      pendingReads.clear();
+      const result=await api('/auth/login', { method: 'POST', body: credentials });
+      state.user = result.user || (await api('/auth/me')).user;
       shell(); await renderRoute();
     } catch (error) {
       document.querySelector('#login-error').innerHTML = `<div class="banner err">${h(error.message)}</div>`;
@@ -176,7 +185,7 @@ async function renderRoute() {
   document.title = `${route[1]} · Unique Kids Zone`;
   const content = document.querySelector('#content');
   content.innerHTML = '<div class="empty" role="status">Loading…</div>';
-  const paint = html => { if (version === routeVersion && content.isConnected) {content.innerHTML = html;if(changedRoute)window.scrollTo(0,0);} };
+  const paint = html => { if (version === routeVersion && content.isConnected) {content.innerHTML = html;if(changedRoute){window.scrollTo(0,0);content.scrollTop=0;}document.dispatchEvent(new Event('ukz:ui-ready'));} };
   try { await views[route[0]](paint); }
   catch (error) { paint(`<div class="banner err" role="alert">${h(error.message)}</div>${button('Try again', 'refresh')}`); }
 }
@@ -291,6 +300,7 @@ const actions = {
     el.setAttribute('aria-pressed', String(show));
   },
   async logout() {
+    pendingReads.clear();
     await api('/auth/logout', { method: 'POST' });
     state.user = null; state.cart = []; state.customer = ''; state.payment = 'cash';state.billingDraft=null;state.posCustomer=null;state.transactionId='';
     routeVersion++; login();
@@ -401,11 +411,18 @@ window.addEventListener('hashchange', renderRoute);
 window.matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.querySelector('.sidebar.open')) actions['menu-close'](); });
 window.addEventListener('beforeunload', event => { if (state.cart.length) { event.preventDefault(); event.returnValue = ''; } });
+// Render a usable sign-in form immediately; session restoration runs in parallel.
 if(offlineMode && !(await api('/local/status')).initialized) {
  localSetup({root,api,async complete(){state.user=(await api('/auth/me')).user;shell();await renderRoute();}});
-} else try {
-  state.user = (await api('/auth/me')).user;
-  shell(); await renderRoute();
-} catch (error) { login(error.status === 401 ? '' : error.message); }
+} else {
+ login();
+ const initialForm=document.querySelector('#login-form');let started=false;
+ initialForm?.addEventListener('input',()=>{started=true;},{once:true});
+ initialForm?.addEventListener('submit',()=>{started=true;},{once:true});
+ api('/auth/me').then(async result=>{
+   if(started||!initialForm?.isConnected)return;
+   state.user=result.user;shell();await renderRoute();
+ }).catch(()=>{/* Login stays usable even when session lookup is slow or the network is unavailable. */});
+}
 
 document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role=button][data-action=photo-zoom]')){event.preventDefault();event.target.click();}});

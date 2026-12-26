@@ -22,49 +22,40 @@ const qr = async (text, params) => (await q(text, params)).rows;
 // ---------- Dashboard ----------
 router.get('/dashboard', requirePerm('reports.view'), async (req, res, next) => {
   try {
-    const [todaySales] = await qr(
-      `SELECT COALESCE(SUM(total),0)::float AS total, COUNT(*)::int AS count
-       FROM sales_invoices WHERE status <> 'cancelled' AND date::date = CURRENT_DATE`);
-    const [lowStock] = await qr(
-      `SELECT COUNT(*)::int AS count FROM products
-       WHERE deleted_at IS NULL AND status='active' AND current_stock > 0 AND current_stock <= min_stock`);
-    const [outStock] = await qr(
-      `SELECT COUNT(*)::int AS count FROM products
-       WHERE deleted_at IS NULL AND status='active' AND current_stock = 0`);
-    const [pendingPO] = await qr(
-      `SELECT COUNT(*)::int AS count FROM purchase_orders WHERE status IN ('draft','ordered','partial')`);
-    const [receivables] = await qr(
-      `SELECT COALESCE(SUM(balance),0)::float AS total FROM sales_invoices
-       WHERE status IN ('credit','partial') AND status <> 'cancelled'`);
-    const [payables] = await qr(
-      `SELECT COALESCE(SUM(total-paid),0)::float AS total FROM purchase_orders
-       WHERE status IN ('ordered','partial')`);
-    const [cash] = await qr(`SELECT COALESCE(SUM(current_balance),0)::float AS total FROM cash_accounts WHERE is_active`);
-    const [bank] = await qr(`SELECT COALESCE(SUM(current_balance),0)::float AS total FROM bank_accounts WHERE is_active`);
-    const [invValue] = await qr(
-      `SELECT COALESCE(SUM(current_stock * COALESCE(avg_cost,0)),0)::float AS total
-       FROM products WHERE deleted_at IS NULL AND status='active'`);
-    const trend = await qr(
-      `SELECT d::date AS day, COALESCE(SUM(si.total),0)::float AS total, COUNT(si.id)::int AS count
+    const dashboard=(await q(`SELECT json_build_object(
+      'todaySales',(SELECT row_to_json(value) FROM (SELECT COALESCE(SUM(total),0)::float AS total, COUNT(*)::int AS count
+       FROM sales_invoices WHERE status <> 'cancelled' AND date >= CURRENT_DATE AND date < CURRENT_DATE + INTERVAL '1 day') value),
+      'lowStock',(SELECT row_to_json(value) FROM (SELECT COUNT(*)::int AS count FROM products
+       WHERE deleted_at IS NULL AND status='active' AND current_stock > 0 AND current_stock <= min_stock) value),
+      'outStock',(SELECT row_to_json(value) FROM (SELECT COUNT(*)::int AS count FROM products
+       WHERE deleted_at IS NULL AND status='active' AND current_stock = 0) value),
+      'pendingPO',(SELECT row_to_json(value) FROM (SELECT COUNT(*)::int AS count FROM purchase_orders WHERE status IN ('draft','ordered','partial')) value),
+      'receivables',(SELECT row_to_json(value) FROM (SELECT COALESCE(SUM(balance),0)::float AS total FROM sales_invoices
+       WHERE status IN ('credit','partial') AND status <> 'cancelled') value),
+      'payables',(SELECT row_to_json(value) FROM (SELECT COALESCE(SUM(total-paid),0)::float AS total FROM purchase_orders
+       WHERE status IN ('ordered','partial')) value),
+      'cash',(SELECT row_to_json(value) FROM (SELECT COALESCE(SUM(current_balance),0)::float AS total FROM cash_accounts WHERE is_active) value),
+      'bank',(SELECT row_to_json(value) FROM (SELECT COALESCE(SUM(current_balance),0)::float AS total FROM bank_accounts WHERE is_active) value),
+      'invValue',(SELECT row_to_json(value) FROM (SELECT COALESCE(SUM(current_stock * COALESCE(avg_cost,0)),0)::float AS total
+       FROM products WHERE deleted_at IS NULL AND status='active') value),
+      'trend',(SELECT COALESCE(json_agg(value),'[]'::json) FROM (SELECT d::date AS day, COALESCE(SUM(si.total),0)::float AS total, COUNT(si.id)::int AS count
        FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, INTERVAL '1 day') d
-       LEFT JOIN sales_invoices si ON si.date::date = d::date AND si.status <> 'cancelled'
-       GROUP BY d ORDER BY d`);
-    const recentInvoices = await qr(
-      `SELECT si.id, si.invoice_no, si.date, si.total, si.status, c.name AS customer, u.name AS cashier
+       LEFT JOIN sales_invoices si ON si.date >= d AND si.date < d + INTERVAL '1 day' AND si.status <> 'cancelled'
+       GROUP BY d ORDER BY d) value),
+      'recentInvoices',(SELECT COALESCE(json_agg(value),'[]'::json) FROM (SELECT si.id, si.invoice_no, si.date, si.total, si.status, c.name AS customer, u.name AS cashier
        FROM sales_invoices si
        LEFT JOIN customers c ON c.id = si.customer_id
        LEFT JOIN users u ON u.id = si.employee_id
-       WHERE si.status <> 'cancelled' ORDER BY si.date DESC LIMIT 10`);
-    const topProducts = await qr(
-      `SELECT sii.product_name, sii.sku, SUM(sii.qty)::int AS qty, SUM(sii.total)::float AS total
+       WHERE si.status <> 'cancelled' ORDER BY si.date DESC LIMIT 10) value),
+      'topProducts',(SELECT COALESCE(json_agg(value),'[]'::json) FROM (SELECT sii.product_name, sii.sku, SUM(sii.qty)::int AS qty, SUM(sii.total)::float AS total
        FROM sales_invoice_items sii
        JOIN sales_invoices si ON si.id = sii.invoice_id AND si.status <> 'cancelled'
        WHERE si.date >= CURRENT_DATE - INTERVAL '30 days'
-       GROUP BY sii.product_name, sii.sku ORDER BY total DESC LIMIT 10`);
-    const [pendingVerif] = await qr(
-      `SELECT COUNT(*)::int AS count FROM products WHERE status = 'pending_verification' AND deleted_at IS NULL`);
-    const [notifCount] = await qr(`SELECT COUNT(*)::int AS count FROM notifications WHERE NOT is_read`);
-    res.json({ todaySales, lowStock, outStock, pendingPO, receivables, payables, cash, bank, invValue, trend, recentInvoices, topProducts, pendingVerif, notifCount });
+       GROUP BY sii.product_name, sii.sku ORDER BY total DESC LIMIT 10) value),
+      'pendingVerif',(SELECT row_to_json(value) FROM (SELECT COUNT(*)::int AS count FROM products WHERE status = 'pending_verification' AND deleted_at IS NULL) value),
+      'notifCount',(SELECT row_to_json(value) FROM (SELECT COUNT(*)::int AS count FROM notifications WHERE NOT is_read) value)
+    ) AS data`)).rows[0].data;
+    res.json(dashboard);
   } catch (e) { next(e); }
 });
 

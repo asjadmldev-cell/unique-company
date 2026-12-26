@@ -2,6 +2,7 @@ export const offlineMode = location.hostname === 'appassets.androidplatform.net'
 export const mobileMode = offlineMode || new URLSearchParams(location.search).get('app') === 'admin' || /UKZAdminAndroid\//.test(navigator.userAgent);
 export const nativeMode = /UKZAdminAndroid\//.test(navigator.userAgent);
 if (mobileMode) document.documentElement.classList.add('admin-app');
+if(nativeMode){document.documentElement.classList.add('native-app');document.addEventListener('ukz:ui-ready',()=>prompt('UKZ_UI_READY',''));}
 if (offlineMode) document.documentElement.classList.add('offline-app');
 export function saveNativeFile(filename, mime, data) {
   if (!nativeMode) return false;
