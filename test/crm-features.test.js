@@ -87,7 +87,10 @@ test('team, families, occasions, receipts and manual WhatsApp workflow',{skip:!p
  });
  await t.test('product image uploads validate type and permissions',async()=>{
   const file=await fs.readFile('public/assets/unique-kids-zone-logo.png');const body=new FormData();body.append('image',new Blob([file],{type:'image/png'}),'test.png');
-  let r=await fetch(`${base}/crm/product-image`,{method:'POST',headers:{cookie},body});assert.equal(r.status,201);const result=await r.json();uploaded.push(result.image_url);assert.match(result.image_url,/^\/uploads\/products\/[\w-]+\.png$/);assert.equal((await fetch(base.replace('/api','')+result.image_url)).status,200);
+  let r=await fetch(`${base}/crm/product-image`,{method:'POST',headers:{cookie},body});assert.equal(r.status,201);const result=await r.json();assert.match(result.image_url,/^\/uploads\/products\/saved-[\w-]+\.png$/);
+  const photo=await fetch(base.replace('/api','')+result.image_url);assert.equal(photo.status,200);assert.equal(photo.headers.get('content-type'),'image/png');assert.deepEqual(Buffer.from(await photo.arrayBuffer()),file);
+  assert.equal((await q('SELECT count(*)::int AS count FROM product_images')).rows[0].count,1);
+  await assert.rejects(fs.access('public'+result.image_url));
   const invalid=new FormData();invalid.append('image',new Blob(['<svg onload="alert(1)"></svg>'],{type:'image/svg+xml'}),'bad.svg');r=await fetch(`${base}/crm/product-image`,{method:'POST',headers:{cookie},body:invalid});assert.equal(r.status,400);
   cookie=employeeCookie;r=await fetch(`${base}/crm/product-image`,{method:'POST',headers:{cookie},body});assert.equal(r.status,403);cookie=adminCookie;
  });

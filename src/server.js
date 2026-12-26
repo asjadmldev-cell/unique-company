@@ -15,6 +15,7 @@ import crmRoutes from './routes/crm.js';
 import { startCelebrationScheduler } from './whatsapp.js';
 import {adminAppAccess} from './mobile-access.js';
 import {authRequired,requireAdmin} from './auth.js';
+import {serveProductImage} from './product-images.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -44,6 +45,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not fo
 
 // --- Static SPA ---
 const pub = path.join(__dirname, '..', 'public');
+app.get('/uploads/products/:filename',serveProductImage);
 // The APK bundles this catalogue locally; a hosted server must not expose stock/cost snapshots publicly.
 app.get('/mobile-seed.json',authRequired,requireAdmin,(req,res)=>res.sendFile(path.join(pub,'mobile-seed.json')));
 app.use(express.static(pub));

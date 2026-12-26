@@ -1,9 +1,6 @@
 import express from 'express';
 import multer from 'multer';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {fileURLToPath} from 'node:url';
 import {q,tx} from '../db.js';
 import {authRequired,requirePerm,requireAdmin,audit} from '../auth.js';
 import {saveCustomer,upcomingEvents,indiaToday,validDate,phoneNumber,bad} from '../customer-service.js';
@@ -12,13 +9,13 @@ import {receiptPDF,receiptMarkup,receiptDocument} from '../receipt.js';
 const router=express.Router();router.use(authRequired);
 const canReadInvoices=req=>req.user.role==='admin'||req.user.permissions.includes('invoices.view');
 async function accessibleMessage(req){const row=await messageRecord(req.params.id);if(row.invoice_id&&!canReadInvoices(req))throw bad('Invoice access is required for receipt messages',403);return row;}
-const uploads=path.join(path.dirname(fileURLToPath(import.meta.url)),'../../public/uploads/products');
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1}});
 router.post('/product-image',requirePerm('products.manage'),upload.single('image'),async(req,res,next)=>{try{
  const file=req.file;if(!file)throw bad('Choose a product image');const b=file.buffer;
  const ext=b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':b[0]===255&&b[1]===216&&b[2]===255?'jpg':b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP'?'webp':null;
  if(!ext)throw bad('Upload a PNG, JPEG, or WebP image (up to 5 MB)');
- await fs.mkdir(uploads,{recursive:true});const filename=`${randomUUID()}.${ext}`;await fs.writeFile(path.join(uploads,filename),b);
+ const filename=`saved-${randomUUID()}.${ext}`;
+ await q('INSERT INTO product_images(filename,mime_type,data) VALUES($1,$2,$3)',[filename,ext==='jpg'?'image/jpeg':`image/${ext}`,b]);
  res.status(201).json({image_url:`/uploads/products/${filename}`});
 }catch(e){next(e);}});
 router.get('/customers/:id',requirePerm('customers.view'),async(req,res,next)=>{try{

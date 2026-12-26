@@ -86,7 +86,9 @@ function toast(message, type = 'success') {
 
 function login(message = '') {
   const portalLabel = state.loginPortal === 'admin' ? 'Admin' : 'Employee';
-  document.title = `${portalLabel} Login · Unique Kids Zone`;
+  const liveApp = mobileMode && !offlineMode;
+  const signInLabel = liveApp ? 'Sign in' : `Sign in as ${portalLabel}`;
+  document.title = liveApp ? 'Unique Kids Zone' : `${portalLabel} Login · Unique Kids Zone`;
   root.innerHTML = `<main class="login-wrap">
     <div class="login-page-top"><div class="wordmark"><span class="brand-mark">${icon('cart')}</span><div>Unique Kids Zone<small>THE STORE WORKSPACE</small></div></div><span class="login-top-note">A little more organised. A lot more joy.</span></div>
     <div class="login-layout">
@@ -96,10 +98,10 @@ function login(message = '') {
         <div class="story-features"><div><span>${icon('box')}</span><p><strong>Stock, sorted.</strong><small>Keep every little thing in its place.</small></p></div><div><span>${icon('cart')}</span><p><strong>Billing, simplified.</strong><small>More time for the people who matter.</small></p></div></div>
         <div class="story-bottom"><span class="brand-dot"></span> Baby <i>·</i> Kids <i>·</i> Toys <i>·</i> Fashion <i>·</i> More</div>
       </section>
-      <section class="login-card" aria-labelledby="login-heading"><div class="login-form-inner"><span class="eyebrow">SELECT YOUR WORKSPACE</span><fieldset class="login-portals"><legend>Choose your login</legend>${(mobileMode?[['admin','Admin','Your store, on your phone','lock']]:[['employee', 'Employee', 'Daily store work', 'users'], ['admin', 'Admin', 'Store management', 'lock']]).map(([value, label, description, glyph]) => `<label class="login-portal"><input type="radio" name="portal" value="${value}" form="login-form" aria-label="${label} Login" ${state.loginPortal === value ? 'checked' : ''} required><span class="portal-option"><span class="portal-icon">${icon(glyph)}<span class="portal-check" aria-hidden="true"></span></span><strong>${label} Login</strong><small>${description}</small></span></label>`).join('')}</fieldset><h2 id="login-heading">${portalLabel} Login</h2><p class="sub" id="login-description">${state.loginPortal === 'admin' ? 'Sign in to manage your store, settings, and team.' : 'Sign in to access your assigned store work.'}</p>
+      <section class="login-card" aria-labelledby="login-heading"><div class="login-form-inner"><span class="eyebrow">SELECT YOUR WORKSPACE</span><fieldset class="login-portals"><legend>Choose your login</legend>${(mobileMode?[['admin','Admin','Your store, on your phone','lock']]:[['employee', 'Employee', 'Daily store work', 'users'], ['admin', 'Admin', 'Store management', 'lock']]).map(([value, label, description, glyph]) => `<label class="login-portal"><input type="radio" name="portal" value="${value}" form="login-form" aria-label="${label} Login" ${state.loginPortal === value ? 'checked' : ''} required><span class="portal-option"><span class="portal-icon">${icon(glyph)}<span class="portal-check" aria-hidden="true"></span></span><strong>${label} Login</strong><small>${description}</small></span></label>`).join('')}</fieldset><h2 id="login-heading">${liveApp?'Welcome back':portalLabel+' Login'}</h2><p class="sub" id="login-description">${state.loginPortal === 'admin' ? 'Sign in to manage your store, settings, and team.' : 'Sign in to access your assigned store work.'}</p>
         <form id="login-form"><label class="field"><span>Email address</span><span class="input-icon-wrap">${icon('mail')}<input class="input" name="email" type="email" required autocomplete="username" placeholder="you@uniquekidszone.com"></span></label>
         <label class="field"><span>Password</span><span class="input-icon-wrap">${icon('lock')}<input class="input" id="login-password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password">${button(icon('eye'), 'password-visibility', 'password-toggle', 'aria-label="Show password" aria-controls="login-password" aria-pressed="false"')}</span></label>
-        <div id="login-error" role="alert">${message ? `<div class="banner err">${h(message)}</div>` : ''}</div><button class="btn btn-primary btn-lg btn-block login-submit" type="submit"><span>Sign in as ${portalLabel}</span>${icon('arrow')}</button></form>
+        <div id="login-error" role="alert">${message ? `<div class="banner err">${h(message)}</div>` : ''}</div><button class="btn btn-primary btn-lg btn-block login-submit" type="submit"><span>${signInLabel}</span>${icon('arrow')}</button></form>
         <div class="login-help">Need access to the store?<br><strong>Contact your store administrator.</strong></div><div class="login-foot">${icon('lock')} ${mobileMode?'Administrator access only':'Admin &amp; employee access'}</div>
       </div></section>
     </div><footer class="login-page-foot"><span>© ${new Date().getFullYear()} Unique Kids Zone</span><span>Made for your everyday.</span></footer>
@@ -131,7 +133,7 @@ function login(message = '') {
     } finally {
       submit.disabled = false;
       portalInputs.forEach(input => input.disabled = false);
-      submit.innerHTML = `<span>Sign in as ${state.loginPortal === 'admin' ? 'Admin' : 'Employee'}</span>${icon('arrow')}`;
+      submit.innerHTML = `<span>${liveApp?'Sign in':'Sign in as '+(state.loginPortal === 'admin' ? 'Admin' : 'Employee')}</span>${icon('arrow')}`;
     }
   });
 }

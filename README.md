@@ -4,7 +4,7 @@ Internal retail workspace built with Express, PostgreSQL, and a plain JavaScript
 
 ## Run locally
 
-Requires Node.js 20 or later and PostgreSQL. Install dependencies with `npm ci`, copy `.env.example` to `.env`, and set the database URL, session secret, and initial admin credentials. Create the database named in `DATABASE_URL`, then run:
+Requires Node.js 22.17 or later (Node 24+ recommended for serverless receipt PDFs) and PostgreSQL. Install dependencies with `npm ci`, copy `.env.example` to `.env`, and set the database URL, session secret, and initial admin credentials. Create the database named in `DATABASE_URL`, then run:
 
 ```sh
 npm run seed
@@ -25,7 +25,7 @@ The production site is https://unique-company.vercel.app. Vercel runs the Expres
 3. For a new, empty store, apply the schema and seed with an explicitly configured `ADMIN_EMAIL` and `ADMIN_PASSWORD`. For an existing store, back up its database and restore that snapshot into an empty target instead; this preserves users, prices, stock, customers and invoices.
 4. Redeploy after changing environment variables. Verify an admin login, `/api/auth/me`, the dashboard and the product list. `/api/health` checks the web process, not database readiness.
 
-The production database is separate from this workspace's local database and the APK's offline database. New transactions do not automatically synchronize between them. Vercel's request-based functions also do not provide the persistent background scheduler described below. Uploaded files need durable storage, and server-side receipt PDF generation needs a deployment-compatible Chromium runtime.
+The production database is separate from this workspace's local database and the APK's offline database. New transactions do not automatically synchronize between them. Vercel's request-based functions also do not provide the persistent background scheduler described below. Uploaded product photos are stored in PostgreSQL. Receipt PDFs use a bundled serverless Chromium runtime on Vercel.
 
 ### This workspace’s local instance
 
@@ -86,19 +86,19 @@ POS selling prices are before GST. Cash sales record the exact bill total receiv
 
 ## Verification
 
-### Android admin app
+### Unique Kids Zone Android app
 
-The signed installable release is `artifacts/Unique-Kids-Zone-Admin-v1.0.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). The Java Android host lives in `android/`, targets API 35 and supports API 26+. It bundles the mobile UI, original logo, product photos and a catalogue snapshot with the user-requested prices and stock. Credentials and customer records are not bundled.
+The signed release is `artifacts/Unique-Kids-Zone-v1.1.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
 
-The default **on-device workspace** uses IndexedDB with serialized, atomic snapshot writes. Admin creates a local email/password on first use. Password verification uses the platform Web Crypto PBKDF2 API; the password is never stored as plaintext. Bills, customers, stock, family dates, local team profiles and tasks persist on that device. Local employee profiles do not provision server accounts. Backups exclude the local owner's password and restore preserves the current owner. Due greeting preparation runs while the app is open; final WhatsApp sending is manual.
+Billing, customers, products, stock and staff management use the same live API as the website. The app opens the current website UI on launch; use **More → Website & updates → Refresh app** to reload an already open app after a website deployment. Returning to the app refreshes the current view when there is no unfinished bill or open form. Internet is required; it does not create a separate offline store. Uploaded product photos persist in PostgreSQL, including when used in receipt PDFs.
 
-**Connected mode** is optional through More → Server connection. It requires a running updated CRM server and its admin credentials. `/api/mobile` enforces the administrator role server-side. Local and connected workspaces are separate: switching never merges or uploads local data. Server import/sync is not implemented. Local HTTP is supported for private Wi-Fi addresses; internet servers require HTTPS. The native host does not bypass certificate errors, does not expose a JavaScript object bridge, and only accepts native file-save prompts from the active trusted origin. File selection/saving uses Android document pickers; printing uses Android's print adapter. No storage permission or embedded login is needed.
+`/api/mobile` enforces administrator access server-side. The native host allows only the configured HTTPS site inside the WebView, opens external links in their corresponding apps, rejects invalid TLS certificates and scopes file downloads to the same site. Android document pickers handle upload/save/share, and Android's print adapter handles **Print receipt**. The serverless Chromium dependency generates the same branded receipt for **Download PDF** on Vercel.
 
-Build with `npm run android:build`. Set `UKZ_JAVA_HOME` and `ANDROID_SDK_ROOT` for other machines; defaults use this Mac's JDK 17 and Android SDK. The Gradle wrapper is pinned to 8.14.3 and Android Gradle Plugin to 8.13.0. The first build creates the private release keystore and password file under `.local/android-signing/` with restrictive permissions. Back up that directory privately to sign compatible updates. Never distribute it with the APK. `public/mobile-seed.json` is the initial catalogue snapshot; existing installed local data is not overwritten by app updates.
+Version 1.1.0 uses the original package ID and signing key so it can upgrade version 1.0.0. The previous offline version's data is not automatically merged into the website. Export its local backup before upgrading if it contains bills you need; keep the original APK and backup until a separate data import is arranged. Updating does not clear WebView storage, but this live release no longer opens that local workspace.
 
-Native implementation references: [Android WebView lifecycle and local app handling](https://developer.android.com/develop/ui/views/layout/webapps/managing-webview), [Android WebView printing API](https://developer.android.com/reference/android/webkit/WebView#createPrintDocumentAdapter(java.lang.String)).
+Build with `npm run android:build`. Set `UKZ_JAVA_HOME` and `ANDROID_SDK_ROOT` on other machines; defaults use this Mac's JDK 17 and Android SDK. Gradle 8.14.3 and Android Gradle Plugin 8.13.0 are pinned. Keep `.local/android-signing/` private and backed up to sign compatible updates. Native printing references: [Android WebView printing](https://developer.android.com/reference/android/webkit/WebView#createPrintDocumentAdapter(java.lang.String)). Server PDF runtime: [Sparticuz Chromium](https://github.com/Sparticuz/chromium).
 
-Validation: release compilation and Android vital lint passed; APK signing was verified, and the archive was inspected for all 102 photos and absence of credentials. The 34 automated tests include mobile setup, billing, persistence, rollback, backup/restore, all module screens, and server-side admin-only access. Existing desktop/employee browser smoke checks also passed. Native emulator installation/printing could not be exercised on this Mac because the emulator required more free disk space; test the APK on an Android device before relying on its native file/print integrations.
+Validation: release compilation, Android vital lint, signing and package inspection passed. All 35 automated tests passed, including shared website/mobile login, website product changes appearing in the app, mobile invoices appearing on the website, changed passwords, durable image uploads, branded receipt PDFs and admin-only permissions. No Android device was connected for physical installation or printer testing.
 
 ```sh
 npm test

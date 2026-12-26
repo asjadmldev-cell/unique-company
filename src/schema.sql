@@ -1,6 +1,14 @@
 -- Unique Kids Zone CRM - PostgreSQL schema
 -- Run with: npm run db:init
 
+-- Uploaded photos must survive serverless deployments and be shared by all devices.
+CREATE TABLE IF NOT EXISTS product_images (
+  filename TEXT PRIMARY KEY,
+  mime_type TEXT NOT NULL CHECK (mime_type IN ('image/png','image/jpeg','image/webp')),
+  data BYTEA NOT NULL CHECK (octet_length(data) <= 5242880),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS business_settings (
   key TEXT PRIMARY KEY,
   value TEXT,

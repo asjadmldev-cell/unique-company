@@ -4,7 +4,7 @@
 .admin-app .login-help { display:none; }
 .admin-app .login-foot { margin-top:24px; }
 .admin-app .login-form-inner>.eyebrow { font-size:0; }
-.admin-app .login-form-inner>.eyebrow:after { content:'ADMIN WORKSPACE'; font-size:11px; }
+.admin-app .login-form-inner>.eyebrow:after { content:'UNIQUE KIDS ZONE'; font-size:11px; }
 .admin-app .app-mode-chip { display:none; }
 .admin-app .app-bottom-nav { display:flex; position:fixed; z-index:45; bottom:0; left:0; right:0; height:74px; padding:8px 6px max(8px,env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #e9e0f0; box-shadow:0 -5px 24px #48216309; justify-content:space-around; }
 .app-bottom-nav a { display:flex; flex:1; min-width:0; gap:5px; flex-direction:column; align-items:center; justify-content:center; text-decoration:none; color:#8a7b95; font-size:10px; font-weight:600; border-radius:12px; }

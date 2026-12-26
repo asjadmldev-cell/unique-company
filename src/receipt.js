@@ -7,11 +7,16 @@ import {q} from './db.js';
 import {bad} from './customer-service.js';
 import {escapeHTML as h} from '../public/ui.js';
 import {renderReceipt,receiptWebsite} from '../public/receipt-template.js';
+import {storedProductImage} from './product-images.js';
 export {receiptWebsite} from '../public/receipt-template.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const publicDir=path.join(root,'public');
 async function localImage(url){
  if(!url||!/^\/(uploads\/products|assets)\/[\w .-]+\.(png|jpe?g|webp)$/i.test(url))return null;
+ if(url.startsWith('/uploads/products/saved-')){
+  const image=await storedProductImage(path.basename(url));
+  return image?`data:${image.mime_type};base64,${image.data.toString('base64')}`:null;
+ }
  try{const file=path.resolve(publicDir,'.'+url);if(!file.startsWith(publicDir+path.sep))return null;const bytes=await fs.readFile(file);if(bytes.length>10*1024*1024)return null;const ext=path.extname(file).toLowerCase();return `data:image/${ext==='.jpg'||ext==='.jpeg'?'jpeg':ext.slice(1)};base64,${bytes.toString('base64')}`;}catch{return null;}
 }
 export async function receiptData(id){
@@ -34,7 +39,13 @@ export async function receiptDocument(id){const [receipt,css]=await Promise.all(
 export async function receiptPDF(id){
  const html=await receiptDocument(id);let browser;
  try{
-  browser=await chromium.launch({headless:true,...(process.env.RECEIPT_BROWSER_PATH?{executablePath:process.env.RECEIPT_BROWSER_PATH}:{})});
+  let launch={headless:true};
+  if(process.env.RECEIPT_BROWSER_PATH)launch.executablePath=process.env.RECEIPT_BROWSER_PATH;
+  else if(process.env.VERCEL){
+   const {default:serverChromium}=await import('@sparticuz/chromium');
+   launch={...launch,args:serverChromium.args,executablePath:await serverChromium.executablePath()};
+  }
+  browser=await chromium.launch(launch);
   const page=await browser.newPage({viewport:{width:794,height:1123},javaScriptEnabled:false});
   await page.route('**/*',route=>route.abort());await page.setContent(html,{waitUntil:'load'});await page.emulateMedia({media:'print'});
   return await page.pdf({format:'A4',printBackground:true,preferCSSPageSize:true,margin:{top:'8mm',bottom:'8mm',left:'8mm',right:'8mm'}});

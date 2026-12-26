@@ -1,32 +1,28 @@
-# Unique Kids Zone Admin — Android app
+# Unique Kids Zone — Android app 1.1.0
 
-## शुरू कैसे करें
+## Install और login
 
-1. `Unique-Kids-Zone-Admin-v1.0.0.apk` Android फोन पर भेजकर खोलें। जरूरत पड़ने पर उसी file manager/browser को **Install unknown apps** की अनुमति दें।
-2. **UKZ Admin** खोलें। पहली बार अपना नाम, admin email और कम-से-कम 8 characters का password बनाएँ। यह फोन का अलग admin login है; कोई password APK में पहले से नहीं रखा गया है।
-3. **New bill → Products** में `+ Add` दबाएँ। **Current bill** tab में customer नाम/mobile, payment और receipt date भरें। Complete sale के बाद receipt खुलेगी।
-4. **Save PDF / Print** में Android का **Save as PDF** चुनें या उपलब्ध printer चुनें। WhatsApp में PDF/card attach करके Send स्वयं दबाएँ।
+1. `Unique-Kids-Zone-v1.1.0.apk` फोन पर डाउनलोड करके install करें। जरूरत हो तो file manager/browser को “Install unknown apps” की अनुमति दें। Android 8 या नया चाहिए।
+2. फोन में ऐप का नाम **Unique Kids Zone** और आपके ब्रांड का logo दिखेगा। ऐप सीधे https://unique-company.vercel.app के admin portal से जुड़ा है।
+3. वेबसाइट वाला admin email और वर्तमान password डालें। अलग mobile account बनाने की जरूरत नहीं है। ऐप में password रखा नहीं गया है; वेबसाइट पर password बदलने के बाद अगली बार वही नया password ऐप में चलेगा।
 
-## अभी क्या शामिल है
+## Website और mobile का एक ही data
 
-- आपके catalogue के **102 products**, उनकी photos, अलग-अलग **₹300–₹805** prices और export के समय वाला available stock। Prices user-requested test values हैं; stock में CRM पर हो चुकी sales की कटौती शामिल है।
-- Admin dashboard, product edit/add/photo upload, stock addition, customer/family profiles, birthdays, cash/UPI/credit billing, invoice history और branded receipts।
-- Team profiles, planned permissions और task assignment। Local team profiles server पर employee logins नहीं बनाते; APK केवल admin के लिए है।
-- WhatsApp message/card preparation और manual handoff। App खुला रहने पर due greetings तैयार होते हैं; बंद app से automatic sending/background reminders नहीं होते।
-- **More → Export local backup / Restore local backup**। Backup JSON में billing/customer data होता है; उसे निजी स्थान पर रखें। Login password backup में नहीं है; restore पर वर्तमान local login रहता है।
+Products, prices, photos, stock, bills, customers और employee access एक ही live database से आते हैं। फोन पर बनाया bill वेबसाइट में दिखेगा; वेबसाइट के बदलाव ऐप में अगली बार page खोलने/refresh करने पर दिखेंगे। Internet जरूरी है।
 
-## Data कहाँ रहेगा
+वेबसाइट का नया UI ऐप दोबारा खोलने पर मिल जाएगा। ऐप पहले से खुला हो तो **More → Website & updates → Refresh app** दबाएँ। कोई अधूरा bill हो तो refresh से पहले उसे पूरा करें। Brand/package या native Android features बदलने पर नया APK update चाहिए हो सकता है।
 
-पहले इस्तेमाल में यह **on-device workspace** है। Bills, customers और stock changes इसी फोन पर सेव होते हैं। App को बंद करके दोबारा खोलने पर saved records रहते हैं। Unfinished bill सेव नहीं होता। App uninstall करने या उसके data clear करने से local records हट जाते हैं; नियमित backup export करें।
+## Billing और receipt
 
-APK में केवल product catalogue और business receipt details शामिल हैं। Mac के passwords, session secrets, customers और invoices bundle नहीं किए गए हैं।
+**New bill → Products → + Add** करें। **Current bill** में customer का नाम/mobile, receipt date और payment भरकर sale complete करें।
 
-## Server बाद में जोड़ना
+- **Download PDF:** branded receipt को फोन में save करें; save होने के बाद **Share** से WhatsApp या दूसरी app चुनें।
+- **Print receipt:** Android print screen में printer या **Save as PDF** चुनें।
+- Invoice history से पुराने bills भी खोले और निकाले जा सकते हैं। QR https://uniquekidszone.com खोलता है।
+- UPI तभी Paid चुनें जब payment वास्तव में प्राप्त हो; transaction reference भरें।
 
-**More → Server connection** खोलें, updated CRM का HTTPS address डालें और **Check & connect** दबाएँ। उसी Wi-Fi पर Mac का local address भी इस्तेमाल किया जा सकता है, अगर CRM network पर सुन रहा हो और Mac चालू हो।
+## पुराने 1.0.0 APK से update
 
-Connected mode में अपना **server वाला admin login** इस्तेमाल करें। Employee accounts server-side भी blocked हैं। **Use on-device** से local workspace में लौट सकते हैं।
+नया APK उसी signing key और package ID से बना है, इसलिए पुराना app uninstall किए बिना update किया जा सकता है। यदि पुराने offline app में अलग bills बनाए थे, तो update से पहले **More → Export local backup** करें। पुराने local records अपने-आप वेबसाइट में merge नहीं होते। Backup और पुराना APK सुरक्षित रखें; नया ऐप live website के records दिखाता है।
 
-**Local और server data अलग हैं। Server connect करने से local records अपने-आप upload, import या sync नहीं होते।** Server migration/merge अलग काम है; पहले local backup रखें। JSON restore अभी इस mobile workspace के लिए है, PostgreSQL server import के लिए नहीं।
-
-Android 8.0 या नया आवश्यक है। PDF के लिए Android Print Service/Save as PDF और external sharing के लिए संबंधित app उपलब्ध होना चाहिए।
+APK का नाम **Unique Kids Zone** है; “CRM” या “Admin” app name का हिस्सा नहीं है। Android device पर physical installation/printing की जाँच अभी नहीं हुई है।
