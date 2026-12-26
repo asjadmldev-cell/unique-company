@@ -1,0 +1,112 @@
+// A separate on-device workspace. No request here writes to the connected CRM.
+import {cartTotals,round} from './ui.js';
+import {renderReceipt} from './receipt-template.js';
+import QRCode from './vendor/qr.js';
+
+const dbName='unique-kids-zone-admin-v1';
+let database, snapshot, queue=Promise.resolve();
+const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const next=(d,kind)=>d.sequence[kind]=(d.sequence[kind]||0)+1;
+const number=(v,min=0)=>{const n=Number(v||0);if(!Number.isFinite(n)||n<min)fail('Enter a valid non-negative number.');return n;};
+const phone=value=>{let s=String(value||'').trim();if(!s)return '';if(/[^\d+ ()-]/.test(s))fail('Enter a valid mobile number.');s=s.replace(/\D/g,'');if(s.length===10)s='91'+s;if(!/^[1-9]\d{7,14}$/.test(s))fail('Enter a valid mobile number.');return s;};
+const validDay=(value,past=false)=>{const s=String(value||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||isNaN(Date.parse(s))||new Date(s).toISOString().slice(0,10)!==s||(past&&s>today()))fail('Choose a valid date.');return s;};
+const find=(rows,id,label='Record')=>rows.find(r=>String(r.id)===String(id))||fail(label+' not found.',404);
+const permissions=['products.view','products.manage','excel.export','inventory.view','inventory.manage','racks.view','racks.manage','pos.billing','invoices.view','customers.view','customers.manage','reports.view','settings.manage','tasks.assign','messages.manage'];
+const req=request=>new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+async function ready(){
+ if(snapshot)return;
+ const opening=indexedDB.open(dbName,1);opening.onupgradeneeded=()=>opening.result.createObjectStore('workspace');database=await req(opening);
+ snapshot=await req(database.transaction('workspace').objectStore('workspace').get('data'));
+ if(!snapshot){const response=await fetch('/mobile-seed.json');if(!response.ok)fail('Bundled product catalogue is missing.');const seed=await response.json();snapshot={version:1,owner:null,products:seed.products,categories:seed.categories,settings:{...seed.settings,invoice_prefix:'MOB-',birthday_reminder_days:'0',celebration_reminders_enabled:'true'},customers:[],invoices:[],employees:[],tasks:[],messages:[],moves:[],notifications:[],images:{},cash:0,sequence:{product:Math.max(0,...seed.products.map(p=>p.id)),category:Math.max(0,...seed.categories.map(p=>p.id))},created_at:new Date().toISOString()};await commit(snapshot);}
+}
+async function commit(data){await new Promise((resolve,reject)=>{const tx=database.transaction('workspace','readwrite');tx.objectStore('workspace').put(data,'data');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Saving failed.'));});snapshot=data;}
+async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);const bytes=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:210000,hash:'SHA-256'},key,256);return [...new Uint8Array(bytes)].map(v=>v.toString(16).padStart(2,'0')).join('');}
+async function credentials(password){if(String(password||'').length<8)fail('Use at least 8 characters for the password.');const salt=crypto.randomUUID();return {salt,hash:await passwordHash(password,salt)};}
+function user(d){return {id:1,name:d.owner.name,email:d.owner.email,role:'admin',permissions};}
+function authorized(d){if(!d.owner||Number(sessionStorage.ukzLocalUntil||0)<Date.now())fail('Sign in to your on-device workspace.',401);}
+function customerData(d,c){const invoices=d.invoices.filter(i=>i.customer_id===c.id);return {...c,children_count:c.children.length,total_sales:invoices.reduce((s,i)=>s+i.total,0),outstanding:invoices.reduce((s,i)=>s+i.balance,0)};}
+function message(d,c,kind,key,values={},scheduled=today(),text){
+ if(!c.whatsapp_opt_in||!c.mobile||d.messages.some(m=>m.key===key))return null;
+ const m={id:next(d,'message'),key,customer_id:c.id,kind,status:'queued',scheduled_date:scheduled,parameters:{store_name:d.settings.business_name||'Unique Kids Zone',...values},preview:text||`Hi ${c.name}! ${kind==='receipt'?`Thank you for shopping with us. Receipt ${values.invoice_no}: ₹${values.total}.`:kind==='welcome'?'Welcome to the Unique Kids Zone family!':`Wishing ${values.child_name||c.name} a wonderful ${values.occasion||'birthday'}! With love, Unique Kids Zone.`}`,invoice_id:values.invoice_id||null};d.messages.unshift(m);return m;
+}
+function saveCustomer(d,b,id){
+ const name=String(b.name||'').trim();if(!name||name.length>200)fail('Enter a customer name (up to 200 characters).');const mobile=phone(b.mobile);if(b.whatsapp_opt_in&&!mobile)fail('WhatsApp consent requires a mobile number.');
+ if(mobile&&d.customers.some(c=>c.mobile===mobile&&c.id!==Number(id)))fail('This number belongs to an existing customer. Select that customer.',409);
+ const old=id?find(d.customers,id,'Customer'):{};const children=(b.children||old.children||[]).map(c=>({...c,id:c.id||next(d,'child'),name:String(c.name||'').trim(),date_of_birth:validDay(c.date_of_birth,true)}));if(children.some(c=>!c.name))fail('Each child needs a name.');
+ const occasions=(b.occasions||old.occasions||[]).map(o=>({...o,id:o.id||next(d,'occasion'),title:String(o.title||'').trim(),event_date:validDay(o.event_date),recurring:o.recurring!==false}));if(occasions.some(o=>!o.title))fail('Enter each occasion title.');
+ const c={...old,id:old.id||next(d,'customer'),name,mobile,email:b.email||'',address:b.address||'',notes:b.notes||'',whatsapp_opt_in:!!b.whatsapp_opt_in,children,occasions};if(id)d.customers[d.customers.indexOf(old)]=c;else d.customers.push(c);
+ if(!c.whatsapp_opt_in)for(const m of d.messages.filter(m=>m.customer_id===c.id&&['queued','opened'].includes(m.status)))m.status='cancelled';message(d,c,'welcome','welcome:'+c.id);return c;
+}
+function events(d,days=90){
+ const result=[];for(const c of d.customers){for(const row of [...c.children.map(x=>({id:x.id,title:x.name,event_date:x.date_of_birth,kind:'birthday',recurring:true})),...c.occasions.map(x=>({...x,kind:'celebration'}))]){
+  let day=row.event_date;if(row.recurring){let year=Math.max(Number(today().slice(0,4)),Number(day.slice(0,4)));const occurrence=y=>{const month=Number(day.slice(5,7)),last=new Date(Date.UTC(y,month,0)).getUTCDate();return `${y}-${day.slice(5,7)}-${String(Math.min(Number(day.slice(8)),last)).padStart(2,'0')}`;};let candidate=occurrence(year);if(candidate<today())candidate=occurrence(year+1);day=candidate;}
+  const away=Math.round((Date.parse(day)-Date.parse(today()))/86400000);if(away>=0&&away<=days)result.push({...row,customer_id:c.id,customer_name:c.name,mobile:c.mobile,whatsapp_opt_in:c.whatsapp_opt_in,next_date:day,days_away:away});
+ }}return result.sort((a,b)=>a.next_date.localeCompare(b.next_date));
+}
+function prepare(d){if(d.settings.celebration_reminders_enabled==='false')return {prepared:0};let prepared=0;for(const e of events(d,30)){if(e.days_away!==0&&e.days_away!==Number(d.settings.birthday_reminder_days||0))continue;const kind=e.days_away?'birthday_reminder':e.kind;const c=find(d.customers,e.customer_id);if(message(d,c,kind,`${kind}:${e.kind}:${e.id}:${e.next_date}`,{child_name:e.kind==='birthday'?e.title:undefined,occasion:e.kind==='celebration'?e.title:undefined}))prepared++;}return {prepared};}
+function recordMessage(d,m){const c=find(d.customers,m.customer_id);return {...m,customer_name:c.name,mobile:c.mobile,whatsapp_opt_in:c.whatsapp_opt_in};}
+function stockMove(d,p,qty,remarks){const previous=Number(p.current_stock);p.current_stock=round(previous+qty);if(p.current_stock<0)fail('Not enough stock for '+p.name);d.moves.unshift({id:next(d,'move'),product_id:p.id,product_name:p.name,txn_type:qty<0?'sale':'adjustment',qty_in:Math.max(qty,0),qty_out:Math.max(-qty,0),new_stock:p.current_stock,remarks,created_at:new Date().toISOString()});}
+function createInvoice(d,b){
+ if(!Array.isArray(b.items)||!b.items.length)fail('Add at least one product.');const day=validDay(b.invoice_date||today(),true);let c=b.customer_id?find(d.customers,b.customer_id,'Customer'):null;
+ if(b.customer){if(c)fail('Choose an existing or a new customer, not both.');if(!b.customer.mobile)fail('Enter the mobile number.');c=saveCustomer(d,b.customer);}
+ const lines=b.items.map(it=>{const p=find(d.products,it.product_id,'Product');if(p.status!=='active')fail('This product is unavailable.');const qty=number(it.qty,.01),price=number(it.price??p.selling_price,.01),gst=number(p.gst_percent);return {...p,id:p.id,product_id:p.id,product_name:p.name,qty,selling_price:price,price,gst_percent:gst,discount:0,item_description:p.description||p.sku,image_url:p.image_url};});
+ const totals=cartTotals(lines),payments=b.payments||[];for(const p of payments){if(!['cash','upi','card','bank'].includes(p.method))fail('Invalid payment method.');number(p.amount,.01);if(p.method==='upi'&&!String(p.transaction_id||'').trim())fail('Enter the verified UPI transaction reference.');}
+ const paid=round(payments.reduce((s,p)=>s+Number(p.amount),0));if(paid>totals.total+.01)fail('Payment exceeds the bill total.');const balance=round(totals.total-paid);if(balance>.01&&!c)fail('Credit sales require a customer.');
+ const id=next(d,'invoice'),invoice={id,invoice_no:(d.settings.invoice_prefix||'MOB-')+String(id).padStart(5,'0'),customer_id:c?.id||null,customer_name:c?.name,customer_mobile:c?.mobile,customer_address:c?.address,employee_name:d.owner.name,date:day+'T'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date())+'+05:30',created_at:new Date().toISOString(),subtotal:totals.subtotal,tax:totals.tax,discount:0,total:totals.total,paid,balance,status:balance<=.01?'paid':paid?'partial':'credit',payment_mode:payments.length>1?'split':payments[0]?.method||'credit',items:lines,payments};
+ for(const line of lines)stockMove(d,find(d.products,line.id),-line.qty,invoice.invoice_no);
+ d.cash=round(d.cash+payments.filter(p=>p.method==='cash').reduce((s,p)=>s+Number(p.amount),0));d.invoices.unshift(invoice);return invoice;
+}
+function dashboard(d){const invoices=d.invoices,stock=d.products;const trend=Array.from({length:7},(_,i)=>{const date=new Date(today()+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-6+i);const day=date.toISOString().slice(0,10),rows=invoices.filter(r=>r.date.slice(0,10)===day);return {day,total:rows.reduce((s,r)=>s+r.total,0),count:rows.length};});return {trend,todaySales:{total:trend[6].total,count:trend[6].count},cash:{total:d.cash},receivables:{total:invoices.reduce((s,r)=>s+r.balance,0)},pendingVerif:{count:stock.filter(p=>p.status==='pending_verification').length},lowStock:{count:stock.filter(p=>Number(p.current_stock)>0&&Number(p.current_stock)<=Number(p.min_stock)).length},outStock:{count:stock.filter(p=>Number(p.current_stock)<=0).length},pendingPO:{count:0},invValue:{total:stock.reduce((s,p)=>s+Number(p.current_stock)*Number(p.purchase_price||0),0)},recentInvoices:invoices.slice(0,8).map(i=>({...i,customer:i.customer_name}))};}
+
+async function dispatch(d,path,method,b){
+ const url=new URL(path,'https://local/'),p=url.pathname,s=url.searchParams,id=p.split('/').at(-1),write=method!=='GET';
+ if(p==='/local/status')return {initialized:!!d.owner,products:d.products.length};
+ if(p==='/local/setup'&&write){if(d.owner)fail('Workspace already exists.');if(!String(b.name||'').trim()||!/^\S+@\S+\.\S+$/.test(b.email||''))fail('Enter your name and login email.');d.owner={name:b.name.trim(),email:b.email.trim().toLowerCase(),...await credentials(b.password)};sessionStorage.ukzLocalUntil=Date.now()+12*3600000;return {ok:true};}
+ if(p==='/auth/login'){if(b.portal!=='admin'||!d.owner||b.email.trim().toLowerCase()!==d.owner.email||await passwordHash(b.password,d.owner.salt)!==d.owner.hash)fail('Invalid admin email or password.',401);sessionStorage.ukzLocalUntil=Date.now()+12*3600000;return user(d);}
+ authorized(d);
+ if(p==='/auth/me')return {user:user(d)};
+ if(p==='/auth/logout'){sessionStorage.removeItem('ukzLocalUntil');return {ok:true};}
+ if(p==='/auth/change-password'){if(await passwordHash(b.currentPassword||'',d.owner.salt)!==d.owner.hash)fail('Current password is incorrect.');Object.assign(d.owner,await credentials(b.newPassword));return {ok:true};}
+ if(p==='/local/backup'){const {owner,...data}=d;return {format:'UKZ-LOCAL-1',exported_at:new Date().toISOString(),data};}
+ if(p==='/local/restore'&&write){if(b.format!=='UKZ-LOCAL-1'||b.data?.version!==1)fail('Choose a Unique Kids Zone mobile backup.');for(const key of ['products','categories','customers','invoices','employees','tasks','messages','moves','notifications'])if(!Array.isArray(b.data[key]))fail('Invalid backup: '+key);if(!b.data.settings||!b.data.sequence||!b.data.images)fail('Incomplete backup.');for(const p of b.data.products){number(p.current_stock);if(p.selling_price!=null)number(p.selling_price);number(p.id,1);}const owner=d.owner;Object.assign(d,b.data,{owner});return {ok:true};}
+ if(p==='/masters/categories'){if(write){const c={id:next(d,'category'),name:b.name};d.categories.push(c);return c;}return {rows:d.categories};}
+ if(p==='/products'||p==='/products/lookup'){
+  if(write){if(!String(b.name||'').trim())fail('Enter a product name.');const productId=next(d,'product');const product={...b,id:productId,name:b.name.trim(),sku:b.sku||'MOB-'+productId,barcode:b.barcode||'',selling_price:number(b.selling_price),gst_percent:number(b.gst_percent),current_stock:0,min_stock:number(b.min_stock),status:'active',unit:b.unit||'pcs'};d.products.push(product);stockMove(d,product,number(b.opening_stock),'Opening stock');return product;}
+  const term=(s.get('q')||s.get('search')||'').toLowerCase(),cat=s.get('category_id'),status=s.get('status'),low=s.get('low');let rows=d.products.filter(p=>(p.name+' '+p.sku+' '+p.barcode).toLowerCase().includes(term)&&(!cat||String(p.category_id)===cat)&&(!status||p.status===status));
+  if(url.pathname.endsWith('lookup'))rows=rows.filter(p=>p.status!=='archived');if(low==='out')rows=rows.filter(p=>Number(p.current_stock)<=0);if(low==='1')rows=rows.filter(p=>Number(p.current_stock)>0&&Number(p.current_stock)<=Number(p.min_stock));rows.sort((a,b)=>a.name.localeCompare(b.name));const page=Math.max(1,Number(s.get('page'))||1),limit=Math.max(1,Math.min(200,Number(s.get('limit'))||25));return {total:rows.length,page,limit,rows:rows.slice((page-1)*limit,page*limit).map(p=>({...p,category_name:d.categories.find(c=>String(c.id)===String(p.category_id))?.name,image_url:d.images[p.image_url]||p.image_url}))};
+ }
+ if(/^\/products\/\d+$/.test(p)){const product=find(d.products,id,'Product');if(write){if(!b.name?.trim())fail('Enter a product name.');Object.assign(product,b,{id:product.id,name:b.name.trim(),selling_price:number(b.selling_price),gst_percent:number(b.gst_percent),min_stock:number(b.min_stock)});}return {product:{...product,image_url:d.images[product.image_url]||product.image_url}};}
+ if(p==='/crm/product-image'){const file=b.get('image');if(!file||file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))fail('Choose PNG, JPEG or WebP up to 5 MB.');const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});const image_url='/uploads/local-'+crypto.randomUUID()+'.png';d.images[image_url]=data;return {image_url};}
+ if(p==='/sales/billing-customers')return {rows:d.customers.map(c=>({id:c.id,name:c.name,mobile:c.mobile}))};
+ if(p==='/sales/customers'||p==='/crm/customers'){if(write)return saveCustomer(d,b);const term=(s.get('search')||'').toLowerCase();return {rows:d.customers.filter(c=>(c.name+' '+c.mobile+' '+c.email).toLowerCase().includes(term)).map(c=>customerData(d,c))};}
+ if(/^\/crm\/customers\/\d+$/.test(p)){if(write)return saveCustomer(d,b,Number(id));const c=find(d.customers,id,'Customer');return {customer:customerData(d,c),children:c.children,occasions:c.occasions,invoices:d.invoices.filter(i=>i.customer_id===c.id)};}
+ if(/^\/sales\/customers\/\d+\/history$/.test(p))return {rows:d.invoices.filter(i=>i.customer_id===Number(p.split('/')[3]))};
+ if(p==='/sales/invoices'){if(write)return createInvoice(d,b);const term=(s.get('search')||'').toLowerCase();return {rows:d.invoices.filter(i=>(i.invoice_no+' '+(i.customer_name||'')+' '+(i.customer_mobile||'')).toLowerCase().includes(term)&&(!s.get('from')||i.date.slice(0,10)>=s.get('from'))&&(!s.get('to')||i.date.slice(0,10)<=s.get('to')))};}
+ if(/^\/crm\/invoices\/\d+\/receipt$/.test(p)){const i=find(d.invoices,p.split('/')[3],'Invoice'),website=d.settings.business_website||'https://uniquekidszone.com/';return renderReceipt({invoice:i,items:i.items,payments:i.payments,settings:d.settings},'/assets/unique-kids-zone-logo.png',await QRCode.toDataURL(website,{margin:4,width:280}),i.items.map(x=>d.images[x.image_url]||x.image_url||null));}
+ if(/^\/crm\/invoices\/\d+\/whatsapp$/.test(p)){const i=find(d.invoices,p.split('/')[3],'Invoice'),c=find(d.customers,i.customer_id,'Customer');if(!c.whatsapp_opt_in||!c.mobile)fail('Customer WhatsApp consent is required.');return message(d,c,'receipt','receipt:'+i.id,{invoice_id:i.id,invoice_no:i.invoice_no,total:i.total.toFixed(2)})||find(d.messages,d.messages.find(m=>m.key==='receipt:'+i.id)?.id);}
+ if(p==='/admin/dashboard')return dashboard(d);
+ if(p==='/crm/overview')return {stats:{employees:d.employees.filter(e=>e.is_active).length,open_tasks:d.tasks.filter(t=>t.status!=='done').length,overdue_tasks:d.tasks.filter(t=>t.status!=='done'&&t.due_day&&t.due_day<today()).length,customers:d.customers.length,product_images:d.products.filter(p=>p.image_url).length,products:d.products.length},events:events(d,30).slice(0,6)};
+ if(p==='/inventory/summary'){const dash=dashboard(d);return {products:d.products.length,total_units:d.products.reduce((s,p)=>s+Number(p.current_stock),0),low_stock:dash.lowStock.count,out_of_stock:dash.outStock.count};}
+ if(p==='/inventory/transactions')return {rows:d.moves.slice(0,50)};
+ if(p==='/inventory/adjust'){stockMove(d,find(d.products,b.product_id,'Product'),number(b.qty,.01),String(b.remarks||'Stock added'));return {ok:true};}
+ if(p==='/admin/settings'||p==='/crm/messages/settings'){if(write){if(b.business_website&&!/^https?:\/\//.test(b.business_website))fail('Enter a valid website URL.');Object.assign(d.settings,Object.fromEntries(Object.entries(b).map(([k,v])=>[k,String(v)])));return {ok:true};}return p.includes('messages')?{...d.settings,mode:'manual_whatsapp'}:Object.entries(d.settings).map(([key,value])=>({key,value}));}
+ if(p==='/team/permissions')return permissions.filter(code=>!code.startsWith('employees.')).map(code=>({code,label:code.replaceAll('.',' · ').replaceAll('_',' ')}));
+ if(p==='/team/employees'||/^\/team\/employees\/\d+$/.test(p)){
+  if(write){if(!b.name?.trim()||!/^\S+@\S+\.\S+$/.test(b.email||''))fail('Enter a full name and valid email.');const old=p==='/team/employees'?null:find(d.employees,id,'Employee');if(d.employees.some(e=>e.email===b.email.toLowerCase()&&e!==old))fail('Employee email already exists.');const e={...(old||{}),...b,id:old?.id||next(d,'employee'),email:b.email.toLowerCase(),is_active:b.is_active!==false,permissions:b.permissions||[]};delete e.password;delete e.permission;if(old)d.employees[d.employees.indexOf(old)]=e;else d.employees.push(e);return e;}
+  return d.employees.map(e=>({...e,open_tasks:d.tasks.filter(t=>String(t.assigned_to)===String(e.id)&&t.status!=='done').length}));
+ }
+ if(p==='/admin/task-assignees')return d.employees.filter(e=>e.is_active);
+ if(p==='/admin/tasks'||/^\/admin\/tasks\/\d+$/.test(p)){if(write){const old=p==='/admin/tasks'?null:find(d.tasks,id,'Task');if(!b.title&&!old)fail('Enter a task title.');if(b.assigned_to)find(d.employees,b.assigned_to,'Employee');const t={...(old||{status:'pending',priority:'normal'}),...b,id:old?.id||next(d,'task'),due_day:b.due_date||old?.due_day||''};if(old)d.tasks[d.tasks.indexOf(old)]=t;else d.tasks.push(t);return t;}return d.tasks.map(t=>({...t,assigned_to_name:d.employees.find(e=>String(e.id)===String(t.assigned_to))?.name||'Unassigned'}));}
+ if(p==='/admin/notifications')return {rows:d.notifications,unread:d.notifications.filter(n=>!n.is_read).length};
+ if(p==='/admin/notifications/read-all'){d.notifications.forEach(n=>n.is_read=true);return {ok:true};}
+ if(p==='/crm/celebrations')return {events:events(d,Math.min(366,Number(s.get('days'))||90)),today:today()};
+ if(p==='/crm/messages/prepare')return prepare(d);
+ if(p==='/crm/messages')return {rows:d.messages.map(m=>recordMessage(d,m)),today:today()};
+ if(p==='/crm/messages/campaign'){const scheduled=validDay(b.scheduled_for||today());if(scheduled<today()||String(b.message||'').trim().length<5)fail('Choose today or a future date and enter a message.');let created=0;for(const id of new Set(b.customer_ids||[])){const c=find(d.customers,id);if(message(d,c,'campaign',crypto.randomUUID(),{occasion:b.title},scheduled,b.message.replaceAll('{name}',c.name)))created++;}if(!created)fail('Select customers who agreed to WhatsApp messages.');return {created};}
+ if(/^\/crm\/messages\/\d+(\/open|\/status)?$/.test(p)){const m=find(d.messages,p.split('/')[3],'Message'),c=find(d.customers,m.customer_id,'Customer');if(!c.whatsapp_opt_in||!c.mobile)fail('WhatsApp consent is no longer available.');if(p.endsWith('/open')){if(m.scheduled_date>today()||m.status==='cancelled')fail('This message is not ready to send.');m.status='opened';return {url:`https://wa.me/${c.mobile}?text=${encodeURIComponent(m.preview)}`,message:recordMessage(d,m)};}if(p.endsWith('/status')){if(!['cancelled','confirmed_sent'].includes(b.status)||(b.status==='confirmed_sent'&&m.status!=='opened'))fail('Open WhatsApp before recording a sent message.');m.status=b.status;return {ok:true};}return recordMessage(d,m);}
+ fail('This action needs a connected CRM server.',400);
+}
+export function offlineApi(path,{method='GET',body={}}={}){
+ const operation=queue.then(async()=>{await ready();const draft=structuredClone(snapshot);const result=await dispatch(draft,path,method,body);if(method!=='GET')await commit(draft);return structuredClone(result);});queue=operation.catch(()=>{});return operation;
+}

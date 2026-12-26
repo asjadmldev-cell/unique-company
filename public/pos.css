@@ -1,0 +1,119 @@
+/* Billing workspace: visible customer details and compact, browsable products. */
+.billing-page { --bill-border:#e6dfed; --bill-muted:#706779; color:#312c3d; }
+.billing-page .page-head { margin-bottom:20px; }
+.billing-page .page-head h2 { font-size:26px; color:#30253d; }
+.billing-page .page-head p { font-size:13px; }
+.billing-layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(400px,1fr); gap:22px; align-items:start; }
+.billing-catalogue,.billing-bill { min-width:0; background:#fff; border:1px solid var(--bill-border); border-radius:18px; box-shadow:0 4px 18px #32204404; overflow:hidden; }
+.billing-catalogue-head,.billing-bill-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:18px; border-bottom:1px solid #eee8f3; }
+.billing-catalogue-head>div,.billing-bill-head>div { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.billing-catalogue-head h3,.billing-bill-head h3 { font-size:16px; color:#372641; }
+.billing-step { display:grid; place-items:center; width:27px; height:27px; border-radius:9px; background:#eee4f7; color:#7837a8; font-size:12px; font-weight:750; }
+#pos-count,#bill-item-count { font-size:11px; color:var(--bill-muted); white-space:nowrap; }
+#bill-item-count { padding:4px 8px; background:#f3eff7; border-radius:20px; }
+.billing-search { display:flex; gap:8px; margin:18px 18px 12px; }
+.billing-search>div { flex:1; min-width:0; position:relative; }
+.billing-search svg { width:17px; height:17px; position:absolute; left:12px; top:13px; fill:none; stroke:#8a7899; stroke-width:1.7; }
+.billing-search input { padding-left:37px!important; }
+.billing-page .input { min-width:0; min-height:42px; border-radius:9px; border-color:#dcd4e5; padding:10px 11px; color:#393241; font-size:13px; }
+.billing-page .input[readonly] { background:#f5f3f7; color:#665c70; }
+.billing-page label.field>span { font-size:12px; color:#615568; margin-bottom:6px; }
+.billing-page label.field { margin-bottom:12px; min-width:0; }
+.billing-page .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
+.billing-category-filter { margin:0 18px 15px; display:flex; align-items:end; gap:14px; }
+.billing-category-filter .field { flex:1; margin:0!important; }
+.billing-category-filter>span { flex:1; font-size:11px; color:var(--bill-muted); line-height:1.5; padding-bottom:10px; }
+.billing-products { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0 18px 18px; max-height:660px; overflow-y:auto; scrollbar-width:thin; align-content:start; }
+.billing-products[aria-busy=true] { opacity:.65; }
+.billing-product { min-width:0; border:1px solid #e9e3ef; border-radius:12px; overflow:hidden; transition:border-color .15s,box-shadow .15s; }
+.billing-product:hover { border-color:#b88ad1; box-shadow:0 3px 12px #713a9510; }
+.billing-product-image { position:relative; padding:12px 12px 0; }
+.billing-photo.product-photo { display:flex; width:100%; height:115px; border:0; border-radius:8px; background:#faf8fc; }
+.billing-photo img { padding:5px; }
+.in-bill-badge { position:absolute; top:8px; right:8px; border-radius:20px; padding:4px 7px; background:#7333a5; color:white; font-size:10px; font-weight:650; box-shadow:0 2px 4px #54287220; }
+.billing-product-copy { padding:11px; }
+.billing-product-copy>small { color:#8c6c9c; font-size:10px; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.billing-product h3 { font-size:12px; font-weight:650; line-height:1.45; height:52px; margin:5px 0 4px; color:#393042; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; }
+.billing-product-sku { display:block; font-size:10px; color:#85798d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.billing-product-bottom { display:flex; align-items:center; justify-content:space-between; gap:5px; margin-top:13px; }
+.billing-product-bottom>div { min-width:0; }
+.billing-product-bottom strong { display:block; color:#512569; font-size:16px; letter-spacing:-.4px; font-variant-numeric:tabular-nums; }
+.billing-product-bottom span { display:block; font-size:9px; margin-top:4px; color:#5c7765; }
+.billing-product-bottom .btn { white-space:nowrap; min-height:33px; padding:6px 8px; font-size:11px; border-radius:8px; }
+.billing-pagination { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:13px 18px; border-top:1px solid #eee8f3; font-size:11px; color:var(--bill-muted); }
+.billing-pagination>div { display:flex; gap:6px; }
+.billing-no-products { grid-column:1/-1; display:flex; flex-direction:column; align-items:center; padding:55px 15px; text-align:center; color:var(--bill-muted); }
+.billing-no-products svg { width:35px; height:35px; fill:none; stroke:#a583ba; stroke-width:1.5; margin-bottom:15px; }
+.billing-no-products p { font-size:12px; line-height:1.6; }
+.billing-bill-head { background:linear-gradient(105deg,#faf6ff,#fff); }
+.billing-customer,.billing-cart,.billing-payment { padding:17px 18px; }
+.billing-customer,.billing-cart { border-bottom:1px solid #eee8f3; }
+.billing-section-title { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+.billing-section-title h4 { font-size:13px; color:#4f3b5c; }
+.billing-section-title>span { font-size:10px; color:var(--bill-muted); }
+.billing-section-title .btn { padding:5px 8px; font-size:11px; min-height:28px; }
+.billing-consent { display:flex; align-items:flex-start; gap:7px; font-size:11px; line-height:1.5; color:#706179; }
+.billing-consent[hidden] { display:none; }
+.billing-consent input { accent-color:#813bae; margin:2px 0; }
+#billing-customer-help { font-size:10px; line-height:1.6; color:#7b7083; margin:9px 0; }
+.billing-family-link.btn { background:none; padding:0; color:#793aa1; font-size:11px; border-radius:3px; min-height:24px; }
+.billing-cart-empty { display:flex; align-items:center; gap:13px; padding:17px 12px; background:#faf8fc; border:1px dashed #e1d5eb; border-radius:11px; }
+.billing-cart-empty svg { width:28px; height:28px; flex-shrink:0; stroke:#9d70ba; fill:none; stroke-width:1.5; }
+.billing-cart-empty strong { font-size:12px; color:#6d507d; }
+.billing-cart-empty p { margin:5px 0 0; font-size:11px; line-height:1.5; color:#7c6d87; }
+.billing-lines-head,.billing-line { display:grid; grid-template-columns:minmax(0,1fr) 83px 78px; gap:9px; align-items:center; }
+.billing-lines-head { font-size:9px; color:#8b7c96; padding:0 0 9px; border-bottom:1px solid #f0eaf5; }
+.billing-lines-head span:nth-child(2) { text-align:center; }
+.billing-lines-head span:last-child { text-align:right; }
+.billing-line { padding:13px 0; border-bottom:1px solid #f0eaf5; }
+.billing-line:last-child { border:0; padding-bottom:0; }
+.billing-line-product { display:flex; align-items:center; gap:8px; min-width:0; }
+.billing-line-product>div { min-width:0; }
+.line-photo.product-photo { width:40px; height:45px; flex:0 0 40px; border-radius:7px; }
+.billing-line-product strong { display:block; font-size:11px; line-height:1.5; overflow-wrap:anywhere; color:#44364f; }
+.billing-line-product small { display:block; font-size:9px; color:#807387; margin-top:3px; }
+.billing-remove.btn { display:block; padding:3px 0 0; min-height:20px; font-size:9px; color:#a34568; background:none; border:0; }
+.billing-quantity { display:flex; justify-content:space-between; align-items:center; border:1px solid #e4daeb; border-radius:8px; min-width:0; }
+.billing-quantity .qty-btn { border:0; border-radius:7px; background:transparent; color:#794797; padding:0; width:26px; height:30px; font-size:16px; }
+.billing-quantity .qty-btn:hover { background:#f3edf8; }
+.billing-quantity span { font-size:12px; font-weight:650; }
+.billing-line-amount { text-align:right; font-size:12px; color:#493253; font-variant-numeric:tabular-nums; }
+.billing-payment { background:#fdfbff; }
+.billing-payment #upi-reference>p { font-size:10px; color:#786983; line-height:1.6; margin:-4px 0 16px; }
+.billing-total-row { display:flex; justify-content:space-between; padding:5px 0; font-size:12px; color:#706279; }
+.billing-total-row strong { color:#4c3b58; font-variant-numeric:tabular-nums; }
+.billing-grand-total { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:10px 0 16px; padding-top:14px; border-top:1px solid #e9dfef; color:#4b275d; }
+.billing-grand-total>span { font-weight:650; font-size:14px; }
+.billing-grand-total strong { font-size:27px; letter-spacing:-.7px; font-variant-numeric:tabular-nums; }
+.billing-payment .btn-block { min-height:46px; font-size:14px; background:#7738a6; }
+.billing-save-hint { display:flex; align-items:center; justify-content:center; gap:6px; color:#8b7b95; font-size:10px; margin:12px 0 0; }
+.billing-save-hint svg { width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:1.7; }
+.billing-confirm-customer { padding:15px; background:#f7f1fc; border-radius:10px; }
+.billing-confirm-customer strong,.billing-confirm-customer span { display:block; }
+.billing-confirm-customer span { margin-top:5px; color:#7c6c87; font-size:13px; }
+@media(min-width:1500px) { .billing-products { max-height:760px; } .billing-photo.product-photo { height:140px; } }
+@media(min-width:1051px) and (max-width:1250px) { .billing-layout { grid-template-columns:minmax(0,1fr) minmax(380px,1fr); gap:16px; } .billing-products { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:1050px) { .billing-layout { grid-template-columns:minmax(0,1fr); } .billing-products { max-height:440px; } .billing-photo.product-photo { height:110px; } }
+@media(max-width:600px) {
+ .billing-page .page-head h2 { font-size:23px; }
+ .billing-page .page-head p { font-size:12px; }
+ .billing-layout { gap:16px; }
+ .billing-products { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 12px 12px; gap:10px; max-height:370px; }
+ .billing-catalogue-head,.billing-bill-head { padding:14px 12px; }
+ .billing-catalogue-head h3,.billing-bill-head h3 { font-size:14px; }
+ .billing-search { margin:14px 12px 12px; }
+ .billing-category-filter { margin:0 12px 12px; }
+ .billing-category-filter>span { display:none; }
+ .billing-pagination { padding:12px; font-size:10px; }
+ .billing-pagination .btn { padding:6px 8px; font-size:11px; }
+ .billing-product-copy { padding:9px; }
+ .billing-product-bottom { flex-wrap:wrap; }
+ .billing-product-bottom .btn { flex:1; }
+ .billing-product-bottom strong { font-size:15px; }
+ .billing-customer,.billing-cart,.billing-payment { padding:16px 12px; }
+ .billing-page .input { font-size:16px; }
+ .billing-page .form-grid { grid-template-columns:minmax(0,1fr); }
+ .billing-line-product .line-photo { display:none; }
+ .billing-lines-head,.billing-line { grid-template-columns:minmax(0,1fr) 78px 74px; gap:6px; }
+ .billing-save-hint { font-size:9px; }
+}

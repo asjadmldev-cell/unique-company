@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'com.uniquekidszone.admin'
+ compileSdk 35
+ buildFeatures { buildConfig true }
+ defaultConfig {
+  applicationId 'com.uniquekidszone.admin'
+  minSdk 26
+  targetSdk 35
+  versionCode 1
+  versionName '1.0.0'
+ }
+ signingConfigs {
+  release {
+   storeFile file(System.getenv('UKZ_KEYSTORE') ?: '../../.local/android-signing/admin-release.jks')
+   storePassword System.getenv('UKZ_STORE_PASSWORD')
+   keyAlias 'ukz-admin'
+   keyPassword System.getenv('UKZ_KEY_PASSWORD')
+  }
+ }
+ buildTypes {
+  debug { applicationIdSuffix '.debug' }
+  release { minifyEnabled false; signingConfig signingConfigs.release }
+ }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.14.0' }
