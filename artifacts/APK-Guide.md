@@ -1,8 +1,8 @@
-# Unique Kids Zone — Android app 1.4.0
+# Unique Kids Zone — Android app 1.4.1
 
 ## Install और login
 
-1. `Unique-Kids-Zone-v1.4.0.apk` फोन पर डाउनलोड करके install करें। जरूरत हो तो file manager/browser को “Install unknown apps” की अनुमति दें। Android 8 या नया चाहिए।
+1. `Unique-Kids-Zone-v1.4.1.apk` फोन पर डाउनलोड करके install करें। जरूरत हो तो file manager/browser को “Install unknown apps” की अनुमति दें। Android 8 या नया चाहिए।
 2. फोन में ऐप का नाम **Unique Kids Zone** और आपके ब्रांड का logo दिखेगा। ऐप सीधे https://unique-company.vercel.app के admin portal से जुड़ा है।
 3. वेबसाइट वाला admin email और वर्तमान password डालें। अलग mobile account बनाने की जरूरत नहीं है। ऐप में password रखा नहीं गया है; वेबसाइट पर password बदलने के बाद अगली बार वही नया password ऐप में चलेगा।
 
@@ -62,3 +62,7 @@ Isolated database/browser tests में stock conservation, concurrent transfe
 - 44 automated tests पास हैं, जिसमें 900 ms धीमे API पर navigation और 320/390/430 px mobile layouts शामिल हैं।
 
 मौजूदा 1.3.0 app में भी यह UI **More → Website & updates → Refresh app** से मिलती है। 1.4.0 उसी package/signature का नया installable release है; पुराना app uninstall करने की जरूरत नहीं है।
+
+## 1.4.1 — Screen zoom बंद
+
+APK में pinch और double-tap से पूरा page zoom नहीं होगा। सामान्य scrolling और product photo के +/− controls चलते रहेंगे। नया APK मौजूदा app पर install करके update करें। वेबसाइट को सामान्य browser में खोलने पर browser zoom उपलब्ध रहता है।

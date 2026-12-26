@@ -86,6 +86,8 @@
 @media print {.app-header-back,.app-bottom-nav{display:none!important}}
 /* Compact daily-work screens. Filters stay available without hiding the records. */
 .mobile-record-list{display:none}
+/* Lock page magnification in the Android app; allow normal scrolling and photo controls. */
+html.native-app{touch-action:pan-x pan-y}
 .list-filters{border:1px solid #e7dcef;border-radius:12px;padding:10px 14px;background:white;min-width:0}
 .list-filters summary{cursor:pointer;font-size:13px;font-weight:650;color:#725280;min-height:24px;line-height:24px}
 .filter-options{display:flex;gap:10px;padding-top:12px;flex-wrap:wrap}.filter-options>.field{flex:1;min-width:145px;margin:0}.filter-options .input{max-width:100%}

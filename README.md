@@ -88,7 +88,7 @@ POS selling prices are before GST. Cash sales record the exact bill total receiv
 
 ### Unique Kids Zone Android app
 
-The signed release is `artifacts/Unique-Kids-Zone-v1.4.0.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
+The signed release is `artifacts/Unique-Kids-Zone-v1.4.1.apk`. See [the Hindi setup guide](artifacts/APK-Guide.md). Its launcher name, icon and loading screen use the Unique Kids Zone brand. It opens `https://unique-company.vercel.app/?app=admin` directly and uses the website's administrator account and PostgreSQL data. Password changes on the website apply to subsequent app logins. No password, customer records or catalogue snapshot is embedded in this release.
 
 Billing, customers, products, stock and staff management use the same live API as the website. The app opens the current website UI on launch; use **More → Website & updates → Refresh app** to reload an already open app after a website deployment. Returning to the app refreshes the current view when there is no unfinished bill or open form. Internet is required; it does not create a separate offline store. Uploaded product photos persist in PostgreSQL, including when used in receipt PDFs.
 
@@ -143,3 +143,7 @@ Bills and customers use compact mobile cards; product actions stay above the lis
 After login, permitted list endpoints are prefetched sequentially after the initial screen. Revisited routes render from a bounded memory-only read cache (60 entries, maximum age 60 seconds) and revalidate through the authenticated API on navigation. Auth, receipt details, edits and checkout are never served from this cache. Cache entries and in-flight associations are cleared before/after mutations, on session checks and on sign-out; generation checks stop earlier responses repopulating them. Failed background refreshes are labeled, and a forbidden response removes the cached view. Background updates never overwrite an interacted-with form or open dialog. All sales still validate price/stock/permissions on the server.
 
 The 44-test suite includes delayed-network navigation, preserved search input, readable date controls at 320/390/430 px, fixed footer geometry, cache invalidation and in-flight request races, along with existing billing, receipts, permissions and warehouse regressions. Native Android behavior is unchanged from 1.3.0; this web UI update also reaches existing connected installs after refreshing the app. Physical-device installation/printing is not covered by browser tests.
+
+### Fixed app page scale (1.4.1)
+
+Android WebView pinch/double-tap zoom and built-in zoom controls are disabled. Native-app viewport limits and touch-action also keep connected older installations at the intended page scale after refresh. Ordinary website browser zoom, scrolling and explicit product-photo zoom controls remain available. Install 1.4.1 over the existing app for the native setting change.

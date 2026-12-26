@@ -17,7 +17,7 @@ await fs.rm(path.join(root,'android/app/src/main/assets'),{recursive:true,force:
 await fs.writeFile(path.join(root,'android/local.properties'),'sdk.dir='+sdk+'\n');
 const gradle=process.env.UKZ_GRADLE||path.join(root,'android/gradlew');
 await run(gradle,[':app:assembleRelease','--console=plain'],{cwd:path.join(root,'android')});
-const output=path.join(root,'artifacts/Unique-Kids-Zone-v1.4.0.apk');await fs.mkdir(path.dirname(output),{recursive:true});await fs.copyFile(path.join(root,'android/app/build/outputs/apk/release/app-release.apk'),output);
+const output=path.join(root,'artifacts/Unique-Kids-Zone-v1.4.1.apk');await fs.mkdir(path.dirname(output),{recursive:true});await fs.copyFile(path.join(root,'android/app/build/outputs/apk/release/app-release.apk'),output);
 await run(path.join(sdk,'build-tools/35.0.0/apksigner'),['verify','--verbose',output]);
 const apkNames=(await fs.readdir(path.join(root,'artifacts'))).filter(name=>name.endsWith('.apk')).sort();
 const sums=await Promise.all(apkNames.map(async name=>createHash('sha256').update(await fs.readFile(path.join(root,'artifacts',name))).digest('hex')+'  '+name));
