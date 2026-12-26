@@ -1,3 +1,4 @@
+import {createReadCache} from './read-cache.js';
 import {mobileMode,offlineMode,nativeMode,saveFile} from './mobile.js';
 import {registerMobile,mobileShell,localSetup} from './mobile-ui.js';
 const offlineApi=offlineMode?(await import('/offline-store.js')).offlineApi:null;
@@ -54,10 +55,34 @@ const paths = {
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.box}</svg>`;
 
 const pendingReads=new Map();
+let interactionVersion=0,backgroundRendering=false,prefetchSession=null;
+const cacheable=path=>/^\/(?:products(?:\?|\/lookup\?)|masters\/categories$|sales\/(?:billing-customers$|invoices\?|customers\?)|warehouses$|admin\/dashboard$|crm\/overview$)/.test(path);
+const reads=createReadCache(path=>requestApi(path));
+function clearReads(){reads.clear();pendingReads.clear();}
+for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(e.target.closest('#content,dialog'))interactionVersion++;},true);
 function api(path,options={}) {
-  if((options.method||'GET')!=='GET'||options.signal)return requestApi(path,options);
+  const method=options.method||'GET';
+  if(method!=='GET'){clearReads();return requestApi(path,options).finally(clearReads);}
+  if(path==='/auth/me')clearReads();
+  if(!offlineMode&&state.user&&cacheable(path)&&!options.signal){
+    const version=routeVersion,interaction=interactionVersion;
+    return reads.read(path,{revalidate:!backgroundRendering,onUpdate:()=>{
+      if(version===routeVersion&&interaction===interactionVersion&&!document.querySelector('dialog[open]')&&!document.querySelector('#content input:focus,#content select:focus'))renderRoute({background:true});
+    },onError:error=>{
+      if(version!==routeVersion||!state.user)return;
+      if(error.status===403){clearReads();document.querySelector('#content').innerHTML=`<div class="banner err" role="alert">${h(error.message)}</div>`;}
+      else if(!document.querySelector('.sync-notice'))document.querySelector('#content')?.insertAdjacentHTML('afterbegin',`<div class="banner err sync-notice" role="status">Could not refresh. Showing the last loaded records. ${button('Retry','refresh','btn-outline btn-sm')}</div>`);
+    }});
+  }
+  if(options.signal)return requestApi(path,options);
   if(pendingReads.has(path))return pendingReads.get(path);
   const pending=requestApi(path,options).finally(()=>{if(pendingReads.get(path)===pending)pendingReads.delete(path);});pendingReads.set(path,pending);return pending;
+}
+function prefetchPages(){
+  if(offlineMode||!state.user||prefetchSession===state.user)return;
+  const user=state.user;prefetchSession=user;
+  const requests=[['products.view','/products?'+new URLSearchParams({search:'',page:1,category_id:'',low:'',status:''})],['pos.billing','/products/lookup?'+new URLSearchParams({q:'',category_id:'',page:1,limit:12})],['invoices.view','/sales/invoices?'],['customers.view','/sales/customers?search='],['products.view','/masters/categories'],['pos.billing','/sales/billing-customers'],['pos.billing','/warehouses']].filter(([permission])=>can(permission)).map(([,path])=>path);
+  setTimeout(async()=>{for(const path of requests){if(state.user!==user)return;try{await reads.prefetch(path);}catch{/* Navigation retries and reports errors normally. */}}},150);
 }
 async function requestApi(path, { method = 'GET', body, ...options } = {}) {
   const sessionAtStart=state.user;
@@ -93,6 +118,7 @@ function toast(message, type = 'success') {
 }
 
 function login(message = '') {
+  clearReads();prefetchSession=null;
   const portalLabel = state.loginPortal === 'admin' ? 'Admin' : 'Employee';
   const liveApp = mobileMode && !offlineMode;
   const signInLabel = liveApp ? 'Sign in' : `Sign in as ${portalLabel}`;
@@ -166,7 +192,8 @@ function setMenu(open) {
   document.querySelector('[data-action="menu"]').setAttribute('aria-expanded', String(mobile && open));
 }
 
-async function renderRoute() {
+async function renderRoute(options={}) {
+  backgroundRendering=options.background===true;
   if (!state.user) return;
   const version = ++routeVersion;
   const changedRoute=state.lastRoute!==location.hash;state.lastRoute=location.hash;
@@ -184,10 +211,11 @@ async function renderRoute() {
   if(mobileMode){let back=document.querySelector('.app-header-back');if(!back){back=document.createElement('button');back.type='button';back.className='btn icon-btn app-header-back';back.dataset.action='app-back';back.setAttribute('aria-label','Back to home');back.textContent='←';document.querySelector('.topbar').prepend(back);}back.hidden=['dashboard','more'].includes(route[0]);}
   document.title = `${route[1]} · Unique Kids Zone`;
   const content = document.querySelector('#content');
-  content.innerHTML = '<div class="empty" role="status">Loading…</div>';
+  if(!options.background)content.innerHTML = `<section class="route-skeleton" role="status" aria-label="Loading ${h(route[1])}"><strong>${h(route[1])}</strong><div class="skeleton-search"></div>${[1,2,3,4].map(()=>'<div class="skeleton-row"><i></i><span></span></div>').join('')}<small>Getting the latest store records…</small></section>`;
   const paint = html => { if (version === routeVersion && content.isConnected) {content.innerHTML = html;if(changedRoute){window.scrollTo(0,0);content.scrollTop=0;}document.dispatchEvent(new Event('ukz:ui-ready'));} };
-  try { await views[route[0]](paint); }
+  try { await views[route[0]](paint);if(version===routeVersion)prefetchPages(); }
   catch (error) { paint(`<div class="banner err" role="alert">${h(error.message)}</div>${button('Try again', 'refresh')}`); }
+  finally {if(version===routeVersion)backgroundRendering=false;}
 }
 
 function modal(title, body, submitLabel, onSubmit, wide = false) {
@@ -222,8 +250,8 @@ const views = {
   async products(paint) {
     const params = new URLSearchParams({ search: state.productQuery, page: state.productPage, category_id: state.category, low: state.stock, status: state.status });
     const [result, categories] = await Promise.all([api(`/products?${params}`), api('/masters/categories')]);
-    paint(`${pageHead('Product catalogue', `${result.total} products · Manage prices and keep your catalogue ready to sell.`, `${can('excel.export') ? '<a class="btn btn-outline" href="/api/products/export">Export Excel</a>' : ''}${can('products.manage') ? button('+ Add product', 'product-new', 'btn-primary') : ''}`)}
-      <form id="product-search" class="toolbar filter-bar"><input class="input search-input" name="search" aria-label="Search products" placeholder="Search name, SKU, or barcode" value="${h(state.productQuery)}"><select class="input filter-input" name="category" aria-label="Category"><option value="">All categories</option>${categories.rows.map(c => `<option value="${c.id}" ${String(c.id) === state.category ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select><select class="input filter-input" name="stock" aria-label="Stock filter">${[['', 'All stock'], ['1', 'Low stock'], ['out', 'Out of stock']].map(([v,l]) => `<option value="${v}" ${state.stock === v ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="input filter-input" name="status" aria-label="Product status">${[['', 'All statuses'], ['active', 'Active'], ['pending_verification', 'Pending verification'], ['archived', 'Archived']].map(([v,l]) => `<option value="${v}" ${state.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn btn-primary">Search</button></form>
+    paint(`${pageHead('Product catalogue', `${result.total} products · Prices & stock`, `${can('excel.export') ? '<a class="btn btn-outline" href="/api/products/export">Export Excel</a>' : ''}${can('products.manage') ? button('+ Add product', 'product-new', 'btn-primary') : ''}`)}
+      <form id="product-search" class="toolbar filter-bar"><input class="input search-input" name="search" aria-label="Search products" placeholder="Search name, SKU, or barcode" value="${h(state.productQuery)}"><details class="list-filters" ${state.category||state.stock||state.status?'open':''}><summary>Filters${state.category||state.stock||state.status?' · applied':''}</summary><div class="filter-options"><select class="input filter-input" name="category" aria-label="Category"><option value="">All categories</option>${categories.rows.map(c => `<option value="${c.id}" ${String(c.id) === state.category ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select><select class="input filter-input" name="stock" aria-label="Stock filter">${[['', 'All stock'], ['1', 'Low stock'], ['out', 'Out of stock']].map(([v,l]) => `<option value="${v}" ${state.stock === v ? 'selected' : ''}>${l}</option>`).join('')}</select><select class="input filter-input" name="status" aria-label="Product status">${[['', 'All statuses'], ['active', 'Active'], ['pending_verification', 'Pending verification'], ['archived', 'Archived']].map(([v,l]) => `<option value="${v}" ${state.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${can('excel.export')?'<a class="mobile-export-link" href="/api/products/export">Export catalogue to Excel →</a>':''}</details><button class="btn btn-primary">Search</button></form>
       <section class="mobile-product-list card">${result.rows.length?result.rows.map(p=>`<article class="mobile-product-row">${photo(p)}<div><strong>${h(p.name)}</strong><small>${h(p.sku)}</small><span>Stock: ${Number(p.current_stock)} ${h(p.unit)} ${p.status==='active'?'':badge(p.status)}</span></div><aside><strong>${p.selling_price===null?'Not set':money(p.selling_price)}</strong>${can('products.manage')?button('Edit','product-edit','btn-outline btn-sm',`data-id="${p.id}" aria-label="Edit ${h(p.name)}"`):''}</aside></article>`).join(''):'<p class="empty">No matching products.</p>'}</section>
       <section class="card desktop-product-table">${table(['Product', 'Category', 'Selling price', 'Stock', 'Status', ''], result.rows.map(p => [`<div class="catalogue-product">${photo(p)}<div><strong>${h(p.name)}</strong><div class="muted small">${h(p.sku)}</div></div></div>`, h(p.category_name || 'Uncategorised'), p.selling_price === null ? '<span class="muted">Not set</span>' : money(p.selling_price), `<span class="badge ${Number(p.current_stock) <= Number(p.min_stock) ? 'amber' : 'green'}">${h(p.current_stock)} ${h(p.unit)}</span>`, badge(p.status), can('products.manage') ? button('Edit', 'product-edit', 'btn-outline btn-sm', `data-id="${p.id}"`) : '']), 'No matching products. Try a different search.')}</section>
       <div class="toolbar mt16"><span class="muted grow">Page ${result.page} of ${Math.max(1, Math.ceil(result.total / result.limit))}</span>${button('Previous', 'product-prev', 'btn-outline', result.page <= 1 ? 'disabled' : '')}${button('Next', 'product-next', 'btn-outline', result.page * result.limit >= result.total ? 'disabled' : '')}</div>`);
@@ -235,7 +263,7 @@ const views = {
   async invoices(paint) {
     const params = new URLSearchParams(location.hash.split('?')[1] || '');
     const result = await api(`/sales/invoices?${params}`);
-    paint(`${pageHead('Sales invoices', 'Generate, download and print branded retail receipts.',can('pos.billing')?'<a class="btn btn-primary" href="#pos">+ Generate receipt</a>':'')}<form id="invoice-search" class="toolbar filter-bar"><input class="input search-input" name="search" aria-label="Search invoices" placeholder="Invoice number or customer" value="${h(params.get('search') || '')}"><input class="input filter-input" type="date" name="from" aria-label="From date" value="${h(params.get('from') || '')}"><input class="input filter-input" type="date" name="to" aria-label="To date" value="${h(params.get('to') || '')}"><button class="btn btn-primary">Search</button></form><section class="card">${table(['Invoice', 'Date', 'Customer', 'Total', 'Paid', 'Balance', 'Status', ''], result.rows.map(i => [h(i.invoice_no), date(i.date), h(i.customer_name || 'Walk-in customer'), money(i.total), money(i.paid), money(i.balance), badge(i.status), button('View', 'invoice', 'btn-outline btn-sm', `data-id="${i.id}"`)]), 'No invoices match your search.')}</section>`);
+    paint(`${pageHead('Sales invoices', 'Generate, download and print branded retail receipts.',can('pos.billing')?'<a class="btn btn-primary" href="#pos">+ Generate receipt</a>':'')}<form id="invoice-search" class="toolbar filter-bar"><input class="input search-input" name="search" aria-label="Search invoices" placeholder="Invoice number or customer" value="${h(params.get('search') || '')}"><details class="list-filters" ${params.get('from')||params.get('to')?'open':''}><summary>Date range${params.get('from')||params.get('to')?' · applied':''}</summary><div class="filter-options"><label class="field"><span>From date</span><input class="input filter-input" type="date" name="from" aria-label="From date" value="${h(params.get('from') || '')}"></label><label class="field"><span>To date</span><input class="input filter-input" type="date" name="to" aria-label="To date" value="${h(params.get('to') || '')}"></label></div></details><button class="btn btn-primary">Search</button></form><section class="mobile-record-list" aria-label="Invoices">${result.rows.length?result.rows.map(i=>`<article class="record-row"><header><strong>${h(i.invoice_no)}</strong>${badge(i.status)}</header><div class="record-main"><div><h3>${h(i.customer_name||'Walk-in customer')}</h3><small>${date(i.date)}</small></div><strong class="record-amount">${money(i.total)}</strong></div><footer><span>Paid ${money(i.paid)} · Due ${money(i.balance)}</span>${button('View receipt','invoice','btn-outline btn-sm',`data-id="${i.id}"`)}</footer></article>`).join(''):'<p class="empty">No invoices match your search.</p>'}</section><section class="card desktop-record-table">${table(['Invoice', 'Date', 'Customer', 'Total', 'Paid', 'Balance', 'Status', ''], result.rows.map(i => [h(i.invoice_no), date(i.date), h(i.customer_name || 'Walk-in customer'), money(i.total), money(i.paid), money(i.balance), badge(i.status), button('View', 'invoice', 'btn-outline btn-sm', `data-id="${i.id}"`)]), 'No invoices match your search.')}</section>`);
   },
   async customers(paint) {
     const term = new URLSearchParams(location.hash.split('?')[1] || '').get('search') || '';
@@ -288,7 +316,7 @@ async function showInvoice(id) {
 }
 
 const actions = {
-  refresh: () => renderRoute(),
+  refresh: () => {clearReads();return renderRoute();},
   'skip-content': () => document.querySelector('#content').focus(),
   menu: () => setMenu(!document.querySelector('.sidebar').classList.contains('open')),
   'menu-close': () => { setMenu(false); document.querySelector('[data-action="menu"]').focus(); },

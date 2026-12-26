@@ -7,8 +7,8 @@ android {
   applicationId 'com.uniquekidszone.admin'
   minSdk 26
   targetSdk 35
-  versionCode 4
-  versionName '1.3.0'
+  versionCode 5
+  versionName '1.4.0'
   buildConfigField 'String', 'BRAND_ASSET_HASH', '"'+java.security.MessageDigest.getInstance('SHA-256').digest(file('src/main/res/drawable-nodpi/brand_logo.png').bytes).encodeHex().toString()+'"'
  }
  signingConfigs {

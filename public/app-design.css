@@ -84,3 +84,61 @@
  .admin-app .login-wrap{padding-top:24px;padding-bottom:24px}
 }
 @media print {.app-header-back,.app-bottom-nav{display:none!important}}
+/* Compact daily-work screens. Filters stay available without hiding the records. */
+.mobile-record-list{display:none}
+.list-filters{border:1px solid #e7dcef;border-radius:12px;padding:10px 14px;background:white;min-width:0}
+.list-filters summary{cursor:pointer;font-size:13px;font-weight:650;color:#725280;min-height:24px;line-height:24px}
+.filter-options{display:flex;gap:10px;padding-top:12px;flex-wrap:wrap}.filter-options>.field{flex:1;min-width:145px;margin:0}.filter-options .input{max-width:100%}
+.route-skeleton{padding:10px 0;color:#776580}.route-skeleton>strong{display:block;font-size:20px;color:#3b204b;margin-bottom:20px}.route-skeleton>small{display:block;text-align:center;margin-top:20px}
+.skeleton-search{height:44px;border-radius:12px;background:#ede5f3;margin-bottom:20px}.skeleton-row{display:flex;gap:16px;padding:18px 12px;border-bottom:1px solid #eee5f5}.skeleton-row i{width:64px;height:64px;background:#ede5f3;border-radius:12px}.skeleton-row span{flex:1;height:44px;background:linear-gradient(#ede5f3 0 12px,transparent 12px 24px,#f1eaf6 24px 34px,transparent 34px);margin-top:5px}
+@media(max-width:760px){
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .content{padding:16px 14px 24px}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .page-head{display:flex;align-items:center;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .page-head .grow{display:block;flex:1;min-width:100px}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .page-head h2{font-size:18px;line-height:1.3;letter-spacing:-.4px;margin:0}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .page-head p{font-size:11px;line-height:1.4;margin:5px 0 0}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .page-head .btn{font-size:12px;padding:10px 12px;min-height:44px;white-space:nowrap;flex:none}
+ .admin-app body[data-route=products] .page-head [data-action=product-new]{position:static;box-shadow:none;border-radius:12px;min-height:44px;padding:10px 12px}
+ .admin-app body[data-route=products] .page-head>a[href='/api/products/export']{order:3;min-height:36px;padding:5px 10px;font-size:11px;margin-left:auto}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .filter-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px;margin:0 0 14px;border-radius:15px;background:#fff}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .filter-bar>.search-input{grid-column:1;grid-row:1;width:100%;min-width:0;font-size:12px;min-height:44px;height:44px;padding:10px 12px;border-radius:11px}
+ .admin-app body:is([data-route=products],[data-route=invoices],[data-route=customers]) .filter-bar>.btn{grid-column:2;grid-row:1;min-height:44px;font-size:12px;padding:10px 12px;border-radius:11px}
+ .admin-app .list-filters{grid-column:1/-1;padding:0 4px;border:0;background:transparent}
+ .admin-app .list-filters summary{font-size:11px;min-height:36px;line-height:36px}
+ .admin-app .filter-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:4px 0 6px}
+ .admin-app .filter-options>.field{min-width:0;margin:0}.admin-app .filter-options>.field>span{font-size:11px;margin-bottom:6px}
+ .admin-app .filter-options .input{height:44px;min-height:44px;width:100%;min-width:0;font-size:12px;padding:9px 8px;border-radius:10px;box-sizing:border-box}
+ .admin-app .filter-options input[type=date]{appearance:none;-webkit-appearance:none;font-size:12px}
+ .admin-app .filter-options input[type=date]::-webkit-date-and-time-value{text-align:left}
+ .admin-app .mobile-product-list{border-radius:16px}
+ .admin-app .mobile-product-row{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px 12px;padding:14px 12px;align-items:start}
+ .admin-app .mobile-product-row>.product-photo{width:58px;height:68px;grid-column:1;grid-row:1/3}
+ .admin-app .mobile-product-row>div{grid-column:2}.admin-app .mobile-product-row>div>strong{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+ .admin-app .mobile-product-row small{font-size:10px;margin-top:4px}.admin-app .mobile-product-row div>span{font-size:11px;margin-top:4px}
+ .admin-app .mobile-product-row aside{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+ .admin-app .mobile-product-row aside>strong{margin:0;font-size:16px}.admin-app .mobile-product-row aside>.btn{min-height:44px;min-width:52px;border-radius:10px;font-size:12px}
+ .admin-app .desktop-record-table{display:none}.admin-app .mobile-record-list{display:grid;gap:12px}
+ .admin-app .record-row{background:white;border:1px solid #e8deee;border-radius:16px;padding:14px;min-width:0;box-shadow:0 2px 8px #39114e03}
+ .admin-app .record-row header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#775d87;margin-bottom:14px}
+ .admin-app .record-row .badge{font-size:10px;padding:5px 9px}.admin-app .record-main{display:flex;align-items:center;gap:12px;justify-content:space-between}.admin-app .record-main>div{flex:1;min-width:0}
+ .admin-app .record-main h3{font-size:14px;margin:0 0 5px;line-height:1.4;color:#32133f;overflow-wrap:anywhere}.admin-app .record-main small{display:block;font-size:11px;color:#786a80;overflow-wrap:anywhere}.admin-app .record-amount{font-size:18px;white-space:nowrap;color:#76009d}
+ .admin-app .record-row footer{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #f0e9f4;margin-top:12px;padding-top:10px}
+ .admin-app .record-row footer>span{font-size:10px;color:#786a80;line-height:1.5}.admin-app .record-row footer .btn{min-height:44px;padding:8px 12px;font-size:11px;border-radius:10px;flex:none}
+ .admin-app .customer-intro{padding:0;margin:0 0 12px;border:0;background:none;box-shadow:none;display:flex;justify-content:flex-end}.admin-app .customer-intro>.intro-icon,.admin-app .customer-intro>div{display:none}.admin-app .customer-intro>.btn{width:auto;font-size:11px;padding:8px 12px;min-height:40px;background:white}
+ .admin-app .customer-monogram{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;background:#f1e2fb;color:#7d0aa0;border-radius:14px;font-size:14px;font-weight:700}
+ .admin-app .customer-record .record-main span:not(.customer-monogram){font-size:12px;color:#61516d}.admin-app .customer-record small{margin-top:4px}
+ .admin-app .customer-facts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:11px;color:#776383;margin-top:14px;background:#faf6fd;border-radius:9px;padding:9px 10px}.admin-app .customer-facts strong{color:#673180}
+ .admin-app body[data-route=pos] .content{padding:12px 12px 24px}.admin-app .app-pos-tabs{margin-bottom:12px;padding:4px;border-radius:12px}.admin-app .app-pos-tabs button{font-size:12px;min-height:42px;padding:8px}
+ .admin-app .billing-catalogue-head{padding:10px 12px;border-bottom:0}.admin-app .billing-catalogue-head h3{font-size:13px}.admin-app .billing-step{width:22px;height:22px;font-size:11px}.admin-app #pos-count{font-size:10px}
+ .admin-app .billing-search{margin:0;padding:0 10px 8px;gap:7px}.admin-app .billing-search .input{height:44px;min-height:44px;font-size:12px;border-radius:10px}.admin-app .billing-search>.btn{min-height:44px;padding:8px 12px;font-size:12px;border-radius:10px;flex:none}
+ .admin-app .billing-category-filter{margin:0;padding:0 10px 10px}.admin-app .billing-category-filter .field>span{display:none}.admin-app .billing-category-filter .input{min-height:42px;height:42px;font-size:12px;border-radius:10px}
+ .admin-app .billing-products{padding:0 10px 10px;max-height:none;overflow:visible}
+ .admin-app .billing-product{gap:10px;padding:12px 0;align-items:center}.admin-app .billing-product-image{width:64px;flex:0 0 64px;padding:0;align-self:center}.admin-app .billing-photo.product-photo{width:64px;height:76px}
+ .admin-app .billing-product h3{font-size:12px;line-height:1.4;height:auto;min-height:0;margin:0;overflow:visible;display:block}.admin-app .billing-product-sku{font-size:9px;margin:4px 0}
+ .admin-app .billing-product-bottom{margin-top:5px;display:flex;align-items:center;justify-content:space-between}.admin-app .billing-product-bottom strong{font-size:16px}.admin-app .billing-product-bottom span{font-size:10px}
+ .admin-app .billing-product-bottom .btn{width:auto;flex:0 0 auto;min-width:62px;min-height:44px;font-size:12px;padding:8px 12px;border-radius:10px}
+ .admin-app .billing-pagination{padding:10px;font-size:10px}.admin-app .billing-pagination .btn{min-height:44px;font-size:10px;padding:8px}
+}
+
+.mobile-export-link{display:none}
+@media(max-width:760px){.admin-app body[data-route=products] .page-head>a[href="/api/products/export"]{display:none}.admin-app .mobile-export-link{display:block;padding:12px 4px;min-height:44px;font-size:12px;color:#78009c}.admin-app body[data-route=products] .page-head .grow{min-width:140px}}

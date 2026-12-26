@@ -38,6 +38,35 @@ test('live mobile app shares website login, product changes, invoices and passwo
   await page.locator('.app-bottom-nav a[href="#dashboard"]').click();await page.getByRole('heading',{name:'Your store at a glance',exact:true}).waitFor();
  }
  await page.setViewportSize({width:390,height:844});
+ // Warm the routes, then simulate a slow network. Cached records and the footer
+ // must remain interactive while fresh, authenticated requests run behind them.
+ for(const route of ['products','invoices','customers','pos']){
+  await page.evaluate(r=>location.hash=r,route);await page.locator('.route-skeleton').waitFor({state:'detached'});
+ }
+ const slowRead=async route=>{await new Promise(r=>setTimeout(r,900));await route.continue();};
+ await page.route('**/api/mobile/products?*',slowRead);
+ await page.evaluate(()=>location.hash='products');
+ const fastStart=Date.now();await page.locator('.mobile-product-list').waitFor({timeout:500});
+ assert.ok(Date.now()-fastStart<500,'Returning to Products should not wait for the 900ms API');
+ await page.getByLabel('Search products',{exact:true}).fill('unfinished search');
+ await page.waitForTimeout(1000);
+ assert.equal(await page.getByLabel('Search products',{exact:true}).inputValue(),'unfinished search','Background reads must preserve typed filters');
+ await page.unroute('**/api/mobile/products?*',slowRead);
+ await page.getByLabel('Search products',{exact:true}).fill('');
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:844});
+  for(const route of ['products','invoices','customers','pos']){
+   await page.evaluate(r=>location.hash=r,route);await page.locator('.route-skeleton').waitFor({state:'detached'});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#content').scrollWidth<=document.querySelector('#content').clientWidth),true,route+' must not scroll sideways at '+width);
+   const footer=await page.locator('.app-bottom-nav').boundingBox();assert.equal(Math.round(footer.y+footer.height),844);
+   if(route==='invoices'){
+    await page.locator('#invoice-search summary').click();
+    for(const name of ['From date','To date'])assert.ok((await page.getByLabel(name,{exact:true}).boundingBox()).width>110,'Date controls must fit readable dates');
+   }
+   if(route==='products')assert.ok((await page.locator('[data-action="product-new"]').boundingBox()).y<200,'Add product belongs above the list');
+  }
+ }
+ await page.setViewportSize({width:390,height:844});
  const scripts=await page.evaluate(()=>performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).map(r=>new URL(r.name).pathname));assert.equal(scripts.filter(p=>p.startsWith('/build/')).length,1);assert.ok(!scripts.includes('/app.js'));
  await page.locator('.app-bottom-nav a[href="#products"]').click();await page.getByText('Shared teddy',{exact:true}).first().waitFor();
  await request(`/products/${product.id}`,'PUT',{selling_price:799});
